@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local files
+.env
+
+# The dataset is downloaded, never committed (D2): only dataset/*.csv and dataset/*.sha256 are
+data/
