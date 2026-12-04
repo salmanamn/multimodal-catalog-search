@@ -1,0 +1,9 @@
+# M1 Qdrant smoke (scripts/smoke_qdrant.py)
+OK   probe /readyz without a key: 200
+OK   API without a key: 401 (expected 401)
+OK   API with a wrong key: 401 (expected 401 or 403)
+OK   API with the key: 200
+OK   server version: 1.20.3
+OK   throwaway collection: nearest point 2 (expected 2)
+OK   smoke collections left: 0
+SMOKE PASSED: 7/7
