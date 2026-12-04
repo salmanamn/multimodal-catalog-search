@@ -1,0 +1,34 @@
+# M1 dataset slice (scripts/build_slice.py)
+licence: Creative Commons Attribution 4.0 International Public License
+parameters: types=20 per_type=250 seed=6
+image index rows: 398212 (refused for an unsafe path: 0)
+listings read: 147702
+  left out, duplicate item_id: 1251
+  left out, main image shared with another item: 13268
+  left out, no English item name: 24442
+  left out, no main image: 460
+eligible: 108281
+chosen product types (eligible items):
+  CELLULAR_PHONE_CASE: 64327
+  SHOES: 5186
+  GROCERY: 4667
+  HOME: 1806
+  CHAIR: 1568
+  HOME_BED_AND_BATH: 1168
+  HOME_FURNITURE_AND_DECOR: 1114
+  HEALTH_PERSONAL_CARE: 985
+  SOFA: 923
+  FINENECKLACEBRACELETANKLET: 876
+  RUG: 763
+  TABLE: 726
+  HANDBAG: 674
+  ACCESSORY: 650
+  FINEEARRING: 642
+  FINERING: 603
+  OFFICE_PRODUCTS: 519
+  PET_SUPPLIES: 497
+  KITCHEN: 490
+  BOOT: 464
+slice rows: 5000
+distinct images: 5000
+rows with a colour: 3447, with a brand: 4575

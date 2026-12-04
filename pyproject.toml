@@ -1,0 +1,38 @@
+[project]
+name = "multimodal-catalog-search"
+version = "0.1.0"
+description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "qdrant-client>=1.20,<1.21", # same minor as the server (D6); the client warns on a mismatch
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "ruff>=0.17,<0.18",
+    "pyyaml>=6.0,<7", # tests read docker-compose.yml and ci.yml
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"] # the tests import the scripts
+addopts = "-ra -m 'not integration'"
+markers = ["integration: needs a running Qdrant (QDRANT_URL, QDRANT_API_KEY); run with -m integration"]
+# The key goes over plain HTTP to 127.0.0.1 / the CI service container only (D6)
+filterwarnings = ["ignore:Api key is used with an insecure connection"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"] # asserts; fixed test keys
+"scripts/decisions_index.py" = ["RUF001"] # the en dash in "D1–D9" is intended (file copied from Project 7)
+"scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker with fixed arguments

@@ -1,0 +1,109 @@
+"""The lab and CI use one pinned Qdrant, reachable only from the laptop, with a key (D6, D9)."""
+
+import shutil
+
+import pin_qdrant
+import pytest
+import versions
+import yaml
+
+ROOT = versions.ROOT
+
+
+def compose() -> dict:
+    return yaml.safe_load((ROOT / "docker-compose.yml").read_text())
+
+
+def ci() -> dict:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+
+
+def test_qdrant_is_pinned_the_same_everywhere():
+    assert pin_qdrant.check() == []
+
+
+def test_compose_and_ci_use_the_versions_env_reference():
+    ref = versions.qdrant_ref()
+    assert compose()["services"]["qdrant"]["image"] == ref
+    assert ci()["jobs"]["integration"]["services"]["qdrant"]["image"] == ref
+
+
+def test_compose_publishes_on_loopback_only():
+    for port in compose()["services"]["qdrant"]["ports"]:
+        assert port.startswith("127.0.0.1:"), port
+
+
+def test_qdrant_needs_a_key_and_sends_no_telemetry():
+    local = compose()["services"]["qdrant"]["environment"]
+    assert local["QDRANT__SERVICE__API_KEY"].startswith("${QDRANT_API_KEY:?")
+    assert local["QDRANT__TELEMETRY_DISABLED"] == "true"
+    job = ci()["jobs"]["integration"]
+    service = job["services"]["qdrant"]["env"]
+    assert service["QDRANT__TELEMETRY_DISABLED"] == "true"
+    # service env can't read the env context: the same literal twice, a CI-only key (no secret exists to leak)
+    assert len(service["QDRANT__SERVICE__API_KEY"]) >= 32
+    assert job["env"]["QDRANT_API_KEY"] == service["QDRANT__SERVICE__API_KEY"]
+
+
+def test_the_non_root_image():
+    assert versions.load()["QDRANT_IMAGE"].endswith("-unprivileged")
+
+
+def test_secrets_and_data_are_never_committed():
+    ignored = (ROOT / ".gitignore").read_text().splitlines()
+    assert ".env" in ignored
+    assert "data/" in ignored
+    assert "QDRANT_API_KEY=\n" in (ROOT / ".env.example").read_text()
+
+
+def test_ci_reads_nothing_secret_and_writes_nothing():
+    workflow = ci()
+    assert workflow["permissions"] == {"contents": "read"}
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "secrets." not in text
+    for job in workflow["jobs"].values():
+        checkout = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@"))
+        assert checkout["with"]["persist-credentials"] is False
+
+
+@pytest.fixture
+def copy(tmp_path, monkeypatch):
+    """versions.env, docker-compose.yml and ci.yml copied to tmp_path; pin_qdrant pointed at the copies."""
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    for name in ("versions.env", "docker-compose.yml", ".github/workflows/ci.yml"):
+        shutil.copy(ROOT / name, tmp_path / name)
+    monkeypatch.setattr(versions, "ROOT", tmp_path)
+    monkeypatch.setattr(versions, "VERSIONS", tmp_path / "versions.env")
+    monkeypatch.setattr(pin_qdrant, "FILES", [tmp_path / "docker-compose.yml", tmp_path / ".github/workflows/ci.yml"])
+    return tmp_path
+
+
+def test_pin_writes_one_digest_into_all_three_files(copy):
+    digest = "sha256:" + "e7" * 32
+    changed = pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", digest)
+    assert changed == ["versions.env", "docker-compose.yml", ".github/workflows/ci.yml"]
+    assert pin_qdrant.check() == []
+    assert versions.load()["QDRANT_DIGEST"] == digest
+    assert pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", digest) == []
+
+
+def test_pin_refuses_the_placeholder_and_junk(copy):
+    with pytest.raises(ValueError, match="not a usable digest"):
+        pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", pin_qdrant.UNPINNED)
+    with pytest.raises(ValueError, match="not a usable digest"):
+        pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", "latest")
+
+
+def test_check_finds_a_file_that_drifted(copy):
+    pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", "sha256:" + "e7" * 32)
+    path = copy / "docker-compose.yml"
+    path.write_text(path.read_text().replace("e7" * 32, "c5" * 32))
+    [problem] = pin_qdrant.check()
+    assert problem.startswith("docker-compose.yml has")
+
+
+def test_check_reports_the_unpinned_placeholder(copy):
+    current = versions.load()["QDRANT_DIGEST"]
+    for path in [copy / "versions.env", *pin_qdrant.FILES]:
+        path.write_text(path.read_text().replace(current, pin_qdrant.UNPINNED))
+    assert pin_qdrant.check() == ["Qdrant is not pinned yet: run uv run python scripts/pin_qdrant.py"]

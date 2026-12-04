@@ -1,0 +1,6 @@
+# M1 slice images (scripts/fetch_images.py)
+images in the slice: 5000
+fetched: 5000, already present: 0, failed: 0
+by type: jpg 5000
+bytes: 37107447 (35.4 MiB)
+checksums: recorded in dataset/images.sha256
