@@ -12,6 +12,8 @@ REQUIRED = [
     "m2-model.txt",
     "m2-embed.txt",
     "m2-index.txt",
+    "m3-api.txt",
+    "m3-mutations.txt",
 ]
 
 
@@ -53,3 +55,14 @@ def test_m2_evidence_reports_success():
     # written by the second run: re-indexing replaced every point and added none (D13)
     assert f"points before: {rows}, upserted: {rows}, after: {rows}\n" in index
     assert "\nINDEX PASSED: " in index
+
+
+def test_m3_evidence_reports_success():
+    api = (EVIDENCE / "m3-api.txt").read_text()
+    assert "\nAPI SMOKE PASSED: " in api
+    assert "\nlatency text (n=20): p50 " in api
+    mutations = (EVIDENCE / "m3-mutations.txt").read_text()
+    import tests_must_fail
+
+    total = len(tests_must_fail.MUTATIONS)
+    assert f"MUTATIONS KILLED: {total}/{total}\n" in mutations

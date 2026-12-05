@@ -1,11 +1,15 @@
 [project]
 name = "multimodal-catalog-search"
-version = "0.2.0"
+version = "0.3.0"
 description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "qdrant-client>=1.20,<1.21", # same minor as the server (D6); the client warns on a mismatch
     "numpy>=2.3,<3",             # vectors (D14); qdrant-client needs it too
+    "fastapi>=0.165,<0.166",     # the search API (D17), with its request body limits (max_body_size)
+    "uvicorn>=0.55,<0.56",       # plain uvicorn: no uvloop/httptools extras
+    "python-multipart>=0.0.34,<0.1", # picture uploads
+    "pillow>=13,<14",            # upload checks (D19); was in the embed group in M2
 ]
 
 [dependency-groups]
@@ -13,6 +17,7 @@ dev = [
     "pytest>=9.2,<10",
     "ruff>=0.17,<0.18",
     "pyyaml>=6.0,<7", # tests read docker-compose.yml and ci.yml
+    "httpx2>=2.18,<3", # Starlette's TestClient and scripts/api_smoke.py (Starlette 1.x prefers httpx2 to httpx)
 ]
 # The real encoder (D10, D12): laptop only. CI syncs with --no-group embed and runs the fake encoder.
 embed = [
@@ -21,7 +26,6 @@ embed = [
     "open-clip-torch>=4.2.2,<4.3",
     "timm>=1.0.31,<1.1",          # SigLIP2's image tower
     "transformers>=5.26,<6",      # SigLIP2's tokenizer (Gemma), loaded from the local model folder
-    "pillow>=13,<14",
 ]
 
 [tool.uv]
@@ -61,6 +65,8 @@ filterwarnings = [
     # Unit tests use qdrant-client's in-process mode, which has no payload indexes (the integration tests do)
     "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
     "ignore:Local mode performs exact:UserWarning",
+    # FastAPI's OpenTelemetry hooks import a module OpenTelemetry has renamed; nothing is exported unless configured
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
 ]
 
 [tool.ruff]

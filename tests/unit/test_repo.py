@@ -138,3 +138,10 @@ def test_the_index_model_has_a_manifest_and_a_reference():
     assert (ROOT / "models" / f"{model}.manifest").is_file()
     assert int(versions.load()["INDEX_VERSION"]) >= 1
     assert versions.load()["INDEX_ALIAS"] == "catalog"
+
+
+def test_protect_main_requires_every_ci_job():
+    text = (ROOT / "scripts" / "protect-main.sh").read_text()
+    line = next(line for line in text.splitlines() if line.startswith("CHECKS=("))
+    checks = line.removeprefix("CHECKS=(").removesuffix(")").split()
+    assert sorted(checks) == sorted(job["name"] for job in ci()["jobs"].values())
