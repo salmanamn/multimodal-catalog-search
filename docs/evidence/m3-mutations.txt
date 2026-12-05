@@ -1,0 +1,20 @@
+# M3 tests must fail (scripts/tests_must_fail.py)
+OK   upload-size-cap: killed by tests/unit/test_api_images.py::test_an_upload_over_the_body_limit_is_refused_before_parsing
+OK   upload-any-format: killed by tests/unit/test_api_images.py::test_other_formats_are_415[GIF]
+OK   upload-side-cap: killed by tests/unit/test_api_images.py::test_empty_oversize_and_huge_pictures
+OK   result-limit: killed by tests/unit/test_api.py::test_bad_requests_name_fields_and_never_echo_input[body0-fields0]
+OK   unknown-fields-accepted: killed by tests/unit/test_api.py::test_bad_requests_name_fields_and_never_echo_input[body7-fields7]
+OK   error-echoes-input: killed by tests/unit/test_api.py::test_bad_requests_name_fields_and_never_echo_input[body7-fields7]
+OK   colour-case: killed by tests/unit/test_api.py::test_filters_match_any_value_within_a_field_and_all_fields
+OK   similar-includes-itself: killed by tests/unit/test_api.py::test_similar_leaves_the_item_out
+OK   any-path-becomes-a-url: killed by tests/unit/test_api.py::test_only_abo_paths_become_urls
+OK   short-qdrant-key: killed by tests/unit/test_api.py::test_settings_refuse[env0-QDRANT_API_KEY]
+OK   ready-when-empty: killed by tests/unit/test_api.py::test_not_ready_without_the_alias_or_with_an_empty_collection
+OK   point-id-prefix: killed by tests/unit/test_index.py::test_point_ids_are_fixed_uuid5s
+OK   model-unverified: killed by tests/unit/test_encoders.py::test_the_real_encoder_refuses_unverified_files_before_importing_torch
+OK   model-size-unchecked: killed by tests/unit/test_manifest.py::test_verify_local
+OK   download-unbounded: killed by tests/unit/test_fetch_model.py::test_more_bytes_than_the_manifest_says_is_refused
+OK   picture-unchecked: killed by tests/unit/test_embed.py::test_a_changed_picture_is_refused
+OK   unsafe-abo-paths: killed by tests/unit/test_abo.py::test_only_abo_shaped_paths_are_safe[../8ccb5859.jpg-False]
+took 91 s
+MUTATIONS KILLED: 17/17

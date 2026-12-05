@@ -57,8 +57,23 @@ jobs:
         run: pipx install "uv==${UV_VERSION}"
       - name: Sync (dev only; the embed group, torch and the model, never runs in CI, D12)
         run: uv sync --locked --no-group embed
-      - name: Unit tests (slice, downloads, pins, manifest, fake encoder, indexing in-process, evidence, decisions)
+      - name: Unit tests (slice, downloads, pins, manifest, fake encoder, indexing in-process, API, evidence, decisions)
         run: uv run --no-sync pytest
+
+  tests-must-fail:
+    name: tests-must-fail
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+      - name: Sync (dev only, D12)
+        run: uv sync --locked --no-group embed
+      - name: Every protected behaviour, broken on purpose, turns the unit tests red (D22)
+        run: uv run --no-sync python scripts/tests_must_fail.py
 
   integration:
     name: integration
@@ -93,7 +108,7 @@ jobs:
           done
           echo "Qdrant not ready after 60 s"
           exit 1
-      - name: Integration tests against the pinned Qdrant (smoke, indexing with the fake encoder)
+      - name: Integration tests against the pinned Qdrant (smoke, indexing and the API with the fake encoder)
         run: uv run --no-sync pytest -m integration
       - name: Smoke report (same checks, readable)
         run: uv run --no-sync python scripts/smoke_qdrant.py

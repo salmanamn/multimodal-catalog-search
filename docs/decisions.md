@@ -154,4 +154,70 @@
   and downloads the file again on a mismatch, before it can be recorded; `--sizes` compares the existing files
   without changing anything. M1's files were already backed by the published totals; this closes the gap for any
   future `--record`.
-  
+
+## D17 — The search API: FastAPI, the encoder in the same process
+- `src/catalog/api/` (FastAPI 0.165, Starlette 1.10, Pydantic 2.14, uvicorn 0.55 without extras), started by
+  uvicorn's `--factory catalog.api.app:create_app_from_env`. One process holds the model (≈ 1.5 GB of RAM after
+  loading) and the Qdrant client; an encoder service was rejected: one caller, an extra hop and a second container
+  for nothing yet. M5 packages this process as the container; M6 sizes Container Apps for it.
+- Endpoints are plain `def` (FastAPI's thread pool), and model calls run under a lock: torch already spreads one
+  batch over every core, so two at once only compete.
+- On the laptop it runs as a host process on 127.0.0.1:8000 until M5's container. No authentication in the app:
+  callers are authenticated by API Management (M6) and, on the laptop, by the gateway stand-in (M5).
+
+## D18 — Contracts and errors
+- `POST /v1/search/text` (JSON `TextSearch`), `POST /v1/search/image` (multipart: one `file` plus `limit`, `vector`
+  and repeatable `product_type`, `color`, `brand` fields), `GET /v1/items/{item_id}/similar` (same as query
+  parameters), `GET /healthz`, `GET /readyz`. A result: item id, score, product type, name, colour, brand and
+  `image_url` (the ABO small image, built only from paths matching the slice's path rule).
+- Requests refuse unknown fields (`extra="forbid"`); `query` 1–200 characters after trimming, `limit` 1–50,
+  `vector` `image` (default) or `title`, at most 20 values per filter field of at most 100 characters.
+- Errors are `{"error": <fixed text>, "fields": [...]}`. Field paths use known field names and list positions only;
+  any other key becomes `<unknown>`, broken JSON `<body>`: nothing the client sent comes back (FastAPI's default 422
+  echoes the input). Unknown or malformed item ids are 404. Qdrant failures are 503 `search backend unavailable`,
+  logged by exception class only.
+
+## D19 — Uploaded pictures are checked before the model sees them
+- Request bodies are capped by FastAPI's `max_body_size`: 16 KB for JSON and query requests, 2 MB + 64 KB for the
+  upload route, checked while the body streams in (a declared Content-Length over the cap is refused at once).
+  This one 413 is Starlette's plain text `Content Too Large`, sent before the app's handlers run.
+- Then: at most 2 MB; JPEG, PNG or WebP by magic bytes (the file name and declared type are ignored); Pillow opens it
+  with that format only, decompression-bomb warnings raised as errors; at most 4,096 px on a side; a full decode
+  (truncated files fail). Statuses: 400 unreadable or empty, 413 too large, 415 other formats. Multipart parsing
+  allows one file and short form fields.
+
+## D20 — Queries: one vector per request, keyword filters, similar items by stored vector
+- Text queries search the `image` vectors by default (text-to-picture is the point of a CLIP-family model);
+  `vector: "title"` compares with item names. Picture uploads search `image` by default.
+- Filters: within a field any listed value matches (`MatchAny`), fields combine with AND; colour is lower-cased like
+  the payload (D13). Similar items take the item's stored vector (`retrieve`), then search with the item excluded
+  by id (`HasIdCondition` in `must_not`), so the item never appears as its own neighbour.
+- Mixing the two vectors (and BM25) in one query is M4's question, decided by the eval.
+
+## D21 — Configuration from the environment, Qdrant only through the alias
+- `QDRANT_URL`, `QDRANT_API_KEY` (at least 32 characters, or the app refuses to start), `INDEX_ALIAS` (default
+  `catalog`), `ENCODER` (a model id with a manifest, default `siglip2-b16-256`, or `fake` with `FAKE_DIM`),
+  `IMAGE_BASE` (https only), `ENCODER_THREADS`. The same names become Container Apps settings and Key Vault
+  references in M6.
+- The app never names a collection: a re-index (D13) moves the alias and the API follows. `/readyz` answers 200 only
+  when the alias resolves to at least one point; `/healthz` only says the process runs.
+- CI and the unit tests run the app with the fake encoder: unit tests over qdrant-client's in-process mode, the
+  integration job against the pinned Qdrant with a throwaway collection and alias (real payload indexes and a wrong
+  key → 503). `scripts/api_smoke.py` checks the real model and index on the laptop and writes
+  `docs/evidence/m3-api.txt`.
+
+## D22 — Tests must fail: a fourth required check
+- `scripts/tests_must_fail.py` copies the repository (without `.git`, `.venv`, `data/`), puts the copy's `src/` first
+  on `PYTHONPATH`, and applies 17 mutations one at a time — upload limits and formats, the result limit, unknown
+  fields, echoed input, colour case, similar items including themselves, unsafe image URLs, a short Qdrant key,
+  readiness on an empty collection, the point-id prefix, unverified or unbounded model files, unchecked pictures,
+  loose ABO paths. Each must turn the unit tests red; a survivor or an anchor that no longer matches once (STALE)
+  fails the job. `test_evidence.py` is left out of those runs (it checks files the laptop writes, this report
+  included).
+- CI job `tests-must-fail`, required by `scripts/protect-main.sh` with the other three; a unit test keeps the
+  script's list equal to the workflow's jobs. New protected behaviour = a test and a mutation in the same PR.
+
+## D23 — Latency is measured on the laptop and reported, not gated (yet)
+- `scripts/api_smoke.py` times 20 text, 10 picture and 20 similar queries against the real model and index and
+  reports p50 and p95 in `docs/evidence/m3-api.txt`. M4 sets the gates, with the eval, once the model and index
+  settings are chosen; CPU numbers here are the laptop's, not Container Apps'.

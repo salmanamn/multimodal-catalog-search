@@ -4,7 +4,7 @@ Generated from the headings of [decisions.md](decisions.md) by `scripts/decision
 hand. `tests/unit/test_decisions.py` fails when this file and the headings disagree, or when a number is
 missing or used twice.
 
-16 decisions (D1–D16): 0 updated by a later one, 0 with a status of
+23 decisions (D1–D23): 0 updated by a later one, 0 with a status of
 their own (open questions, workarounds); the rest accepted as written.
 
 | # | Decision | Status |
@@ -25,3 +25,10 @@ their own (open questions, workarounds); the rest accepted as written.
 | [D14](decisions.md#d14--embedding-and-indexing-are-separate-steps-joined-by-a-file) | Embedding and indexing are separate steps joined by a file | accepted |
 | [D15](decisions.md#d15--the-fake-encoder-in-ci-a-drift-check-for-the-real-one-on-the-laptop) | The fake encoder in CI, a drift check for the real one on the laptop | accepted |
 | [D16](decisions.md#d16--abo-downloads-checked-against-the-servers-size-m1-follow-up) | ABO downloads checked against the server's size (M1 follow-up) | accepted |
+| [D17](decisions.md#d17--the-search-api-fastapi-the-encoder-in-the-same-process) | The search API: FastAPI, the encoder in the same process | accepted |
+| [D18](decisions.md#d18--contracts-and-errors) | Contracts and errors | accepted |
+| [D19](decisions.md#d19--uploaded-pictures-are-checked-before-the-model-sees-them) | Uploaded pictures are checked before the model sees them | accepted |
+| [D20](decisions.md#d20--queries-one-vector-per-request-keyword-filters-similar-items-by-stored-vector) | Queries: one vector per request, keyword filters, similar items by stored vector | accepted |
+| [D21](decisions.md#d21--configuration-from-the-environment-qdrant-only-through-the-alias) | Configuration from the environment, Qdrant only through the alias | accepted |
+| [D22](decisions.md#d22--tests-must-fail-a-fourth-required-check) | Tests must fail: a fourth required check | accepted |
+| [D23](decisions.md#d23--latency-is-measured-on-the-laptop-and-reported-not-gated-yet) | Latency is measured on the laptop and reported, not gated (yet) | accepted |
