@@ -4,30 +4,42 @@ Project 6 of the Cloud AI Architect portfolio: text-to-image, image-to-image and
 product catalog, with CLIP-family embeddings in [Qdrant](https://qdrant.tech/) and a search API shaped for Azure
 Container Apps behind API Management.
 
-**Status: M1 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
+**Status: M2 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
 [floci-az](https://floci.io/floci-az/) and never applied (no Azure spend, [D1](docs/decisions.md)).
 Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.md)).
 
 | M | What | State |
 |---|---|---|
 | M1 | Repo, dataset slice (5,000 ABO listings, checksummed), Qdrant pinned with an API key, CI, protected `main` | done |
-| M2 | Embeddings: pinned model, batch indexing into Qdrant | |
+| M2 | Embeddings: SigLIP2 pinned by commit and hash, image + title vectors, versioned collection behind an alias | done |
 | M3 | Search API: text, image upload, similar items, filters | |
 | M4 | Retrieval quality: eval and holdout sets, recall gates, model and index settings | |
 | M5 | Hardened containers, ingest job, gateway stand-in | |
 | M6 | Terraform: Container Apps, ACR, Key Vault, API Management; gated and planned against floci-az | |
 | M7 | Reference architecture, cost estimate | |
 
-## Run it (M1)
+## Run it (M1–M2)
 
 ```bash
 cp .env.example .env && sed -i "s/^QDRANT_API_KEY=.*/QDRANT_API_KEY=$(openssl rand -hex 32)/" .env
 docker compose up -d && uv sync && uv run --env-file .env python scripts/smoke_qdrant.py
 ./scripts/fetch-abo.sh && uv run python scripts/build_slice.py --check && uv run python scripts/fetch_images.py
-uv run pytest && uv run --env-file .env pytest -m integration
+uv run python scripts/fetch_model.py && uv run python scripts/embed_catalog.py
+uv run --env-file .env python scripts/index_catalog.py
+uv run pytest && uv run --env-file .env pytest -m integration && uv run pytest -m model
 ```
+
+`uv sync` installs the `embed` group too (torch for the CPU, open_clip; a few hundred MB); CI skips it and uses a
+fake encoder. The model (1.5 GB) is downloaded once into `data/models/` and checked file by file against
+[models/siglip2-b16-256.manifest](models/siglip2-b16-256.manifest).
 
 ## Data
 
 A slice of the [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) dataset,
 CC BY 4.0; attribution and what is (and isn't) in this repo: [DATA_LICENSE.md](DATA_LICENSE.md).
+
+## Model
+
+[`timm/ViT-B-16-SigLIP2-256`](https://huggingface.co/timm/ViT-B-16-SigLIP2-256) (SigLIP 2, Google; Apache-2.0),
+through [open_clip](https://github.com/mlfoundations/open_clip), pinned to one commit ([D10, D11](docs/decisions.md)).
+Weights are downloaded, never committed.

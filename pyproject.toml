@@ -1,10 +1,11 @@
 [project]
 name = "multimodal-catalog-search"
-version = "0.1.0"
+version = "0.2.0"
 description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "qdrant-client>=1.20,<1.21", # same minor as the server (D6); the client warns on a mismatch
+    "numpy>=2.3,<3",             # vectors (D14); qdrant-client needs it too
 ]
 
 [dependency-groups]
@@ -13,17 +14,54 @@ dev = [
     "ruff>=0.17,<0.18",
     "pyyaml>=6.0,<7", # tests read docker-compose.yml and ci.yml
 ]
+# The real encoder (D10, D12): laptop only. CI syncs with --no-group embed and runs the fake encoder.
+embed = [
+    "torch>=2.15,<2.16",          # CPU wheel from the pytorch-cpu index below
+    "torchvision>=0.29.2,<0.30",  # CPU wheel, same index; open_clip's image transforms
+    "open-clip-torch>=4.2.2,<4.3",
+    "timm>=1.0.31,<1.1",          # SigLIP2's image tower
+    "transformers>=5.26,<6",      # SigLIP2's tokenizer (Gemma), loaded from the local model folder
+    "pillow>=13,<14",
+]
 
 [tool.uv]
-package = false
+# The project is a package (src/catalog) so the scripts, tests and the M3 API import the same code
+package = true
+default-groups = ["dev", "embed"]
+# The lab runs on WSL (Ubuntu) and GitHub's Ubuntu runners: lock for Linux only (D12)
+environments = ["sys_platform == 'linux'"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true # only torch and torchvision come from here; everything else from PyPI
+
+[tool.uv.build-backend]
+module-name = "catalog"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14"]
+build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"] # the tests import the scripts
-addopts = "-ra -m 'not integration'"
-markers = ["integration: needs a running Qdrant (QDRANT_URL, QDRANT_API_KEY); run with -m integration"]
-# The key goes over plain HTTP to 127.0.0.1 / the CI service container only (D6)
-filterwarnings = ["ignore:Api key is used with an insecure connection"]
+addopts = "-ra -m 'not integration and not model'"
+markers = [
+    "integration: needs a running Qdrant (QDRANT_URL, QDRANT_API_KEY); run with -m integration",
+    "model: needs the downloaded index model and the embed group (laptop only); run with -m model",
+]
+filterwarnings = [
+    # The key goes over plain HTTP to 127.0.0.1 / the CI service container only (D6)
+    "ignore:Api key is used with an insecure connection",
+    # Unit tests use qdrant-client's in-process mode, which has no payload indexes (the integration tests do)
+    "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
+    "ignore:Local mode performs exact:UserWarning",
+]
 
 [tool.ruff]
 line-length = 120
@@ -32,7 +70,11 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["catalog"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"] # asserts; fixed test keys
 "scripts/decisions_index.py" = ["RUF001"] # the en dash in "D1–D9" is intended (file copied from Project 7)
 "scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker with fixed arguments
+"src/catalog/manifest.py" = ["S310", "S324"] # urlopen on an https-checked base; sha1 = git's blob id, not security
