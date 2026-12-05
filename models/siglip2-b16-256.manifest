@@ -1,0 +1,15 @@
+# The index model (D10), pinned by Hugging Face commit and by the hash of every file it needs (D11).
+# scripts/fetch_model.py downloads exactly these files into data/models/ and checks each one before use:
+# sha256 for the large (LFS) files, as the Hub publishes them (lfs.oid); git's blob sha1 for the small ones (oid).
+# Read twice from https://huggingface.co/api/models/timm/ViT-B-16-SigLIP2-256/tree/<revision> on 2026-12-05.
+# open_clip_pytorch_model.bin (the same weights as a pickle) is left out on purpose: safetensors only.
+id siglip2-b16-256
+repo timm/ViT-B-16-SigLIP2-256
+revision fb14461786ff5cd7b18210817522546f28c7143a
+licence apache-2.0
+dim 768
+file open_clip_config.json 948 git-sha1 d578e1712194b9d9a9087adca852524dcca4814d
+file open_clip_model.safetensors 1500971152 sha256 97816a02002b8b0c41cb507e2cc250eb39ef4ea2a63d1b6e44490a2039cfcdda
+file special_tokens_map.json 327 git-sha1 6e40a1ed8b4f9f01c9cce0eeab18bf915ca4f12a
+file tokenizer.json 34362885 sha256 220c63d496e0c14e63eb656c91e0215e926202e4c74b1f089e09f1920d779b04
+file tokenizer_config.json 46382 git-sha1 c557ab99c4080265dfe695ed6d79393fa08a46a4

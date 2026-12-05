@@ -5,7 +5,14 @@ import pytest
 import versions
 
 EVIDENCE = versions.ROOT / "docs" / "evidence"
-REQUIRED = ["m1-slice.txt", "m1-images.txt", "m1-qdrant.txt"]
+REQUIRED = [
+    "m1-slice.txt",
+    "m1-images.txt",
+    "m1-qdrant.txt",
+    "m2-model.txt",
+    "m2-embed.txt",
+    "m2-index.txt",
+]
 
 
 @pytest.mark.parametrize("name", REQUIRED)
@@ -31,3 +38,18 @@ def test_evidence_reports_success():
     assert "Attribution 4.0 International" in licence
     assert "failed: 0\n" in (EVIDENCE / "m1-images.txt").read_text()
     assert "SMOKE PASSED" in (EVIDENCE / "m1-qdrant.txt").read_text()
+
+
+def test_m2_evidence_reports_success():
+    params = versions.load()
+    rows = int(params["SLICE_TYPES"]) * int(params["SLICE_PER_TYPE"])
+    model = (EVIDENCE / "m2-model.txt").read_text()
+    assert "MODEL VERIFIED: 5/5 files\n" in model
+    assert f"model: {params['INDEX_MODEL']} = " in model
+    embed = (EVIDENCE / "m2-embed.txt").read_text()
+    assert f"EMBEDDED: {rows} rows\n" in embed
+    index = (EVIDENCE / "m2-index.txt").read_text()
+    assert f"collection: catalog-{params['INDEX_MODEL']}-v{params['INDEX_VERSION']} (exists)" in index
+    # written by the second run: re-indexing replaced every point and added none (D13)
+    assert f"points before: {rows}, upserted: {rows}, after: {rows}\n" in index
+    assert "\nINDEX PASSED: " in index

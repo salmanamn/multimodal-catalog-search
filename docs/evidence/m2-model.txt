@@ -1,0 +1,16 @@
+# M2 index model (scripts/fetch_model.py)
+model: siglip2-b16-256 = timm/ViT-B-16-SigLIP2-256 at fb14461786ff5cd7b18210817522546f28c7143a (apache-2.0, dim 768)
+folder: data/models/timm--ViT-B-16-SigLIP2-256/fb14461786ff5cd7b18210817522546f28c7143a
+OK   open_clip_config.json: fetched
+OK   open_clip_model.safetensors: fetched
+OK   special_tokens_map.json: fetched
+OK   tokenizer.json: fetched
+OK   tokenizer_config.json: fetched
+bytes: 1535381694 (1464.3 MiB)
+sha256 of every file (the manifest pins small files by git blob id):
+  03db576c5ee0a28cbd2d3aea53192026b3b60fee81c2447552f53c1c80f6eb8d  open_clip_config.json
+  97816a02002b8b0c41cb507e2cc250eb39ef4ea2a63d1b6e44490a2039cfcdda  open_clip_model.safetensors
+  d4671afd8f9b1ccd170443bd5478c0cc40fdbddc9343034caf6984ffd388b2c4  special_tokens_map.json
+  220c63d496e0c14e63eb656c91e0215e926202e4c74b1f089e09f1920d779b04  tokenizer.json
+  513e778583a9ac0b74ae47784216f9d654d5132eee62d777597f5e842701323c  tokenizer_config.json
+MODEL VERIFIED: 5/5 files

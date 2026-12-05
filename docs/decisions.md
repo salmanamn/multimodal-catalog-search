@@ -88,3 +88,70 @@
 - `main` protected by `scripts/protect-main.sh` (Project 7's script): PR required with 0 approvals, strict checks
   `lint`, `unit`, `integration` pinned to the GitHub Actions app, admins included, linear history, conversations
   resolved, no force-push or deletion. Dependabot for GitHub Actions, weekly, grouped.
+
+## D10 — Index model: SigLIP2 ViT-B/16 at 256 px, behind an encoder interface
+- `timm/ViT-B-16-SigLIP2-256` through open_clip (Apache-2.0, open_clip 4.2.2): one model embeds pictures and text
+  into the same 768-dimensional space, so text-to-image, image-to-image and similar-item search use one index.
+  SigLIP2's text side is multilingual (Gemma tokenizer), which keeps Arabic queries possible later.
+- OpenCLIP ViT-B-32 (LAION-2B) is kept as M4's baseline for the model A/B, not indexed in M2.
+- Code depends on `catalog.encoders.Encoder` (`embed_images`, `embed_texts`, `dim`, unit-length float32 rows):
+  `OpenClipEncoder` on the laptop, `FakeEncoder` in CI (D15). A second model is a second manifest, a second
+  embeddings file and a second collection version (D13), not a code change.
+
+## D11 — Model files pinned by commit and by hash, loaded offline
+- `models/<id>.manifest` names the Hugging Face repo, the commit (`fb14461786ff…`, never a branch) and every file the
+  loader reads, with its size and hash: sha256 for the LFS files (the Hub's `lfs.oid`), git's blob sha1 for the small
+  ones (the Hub's `oid`). Read twice from the Hub's tree API on 2026-12-05, before any download.
+- `scripts/fetch_model.py --check-remote` compares the manifest with the Hub at that commit; a plain run downloads
+  `resolve/<commit>/<file>` with resume (Range), never more bytes than the manifest says, into `<name>.part`, and
+  renames only after size and hash match. Files land in the gitignored `data/models/<owner>--<name>/<commit>/`.
+- Weights as safetensors only: `open_clip_pytorch_model.bin` (a pickle of the same weights) is never downloaded.
+- Loading: `encoders.load()` re-checks every file, then open_clip's `local-dir:` loader with `HF_HUB_OFFLINE=1` and
+  `TRANSFORMERS_OFFLINE=1` and `create_model_from_pretrained` (which raises instead of falling back to random weights).
+
+## D12 — torch on the CPU, in a dependency group CI never installs; Python stays 3.13
+- `embed` group: torch 2.15 and torchvision 0.29.2 from PyTorch's CPU index (`[[tool.uv.index]]`, `explicit = true`,
+  so only those two come from it; no CUDA wheels), open-clip-torch 4.2, timm 1.0.31, transformers 5.26 (the
+  tokenizer), pillow 13. `default-groups = ["dev", "embed"]`: `uv sync` on the laptop installs it; CI runs
+  `uv sync --locked --no-group embed` and only `uv run --no-sync` (a unit test checks both).
+- The lock covers Linux only (`environments`): the lab is WSL and the runners are Ubuntu.
+- The project became a package (`src/catalog`, uv_build) so the scripts, the tests and the M3 API share one encoder,
+  manifest and index module.
+- Python 3.14 (D5's open point): torch 2.15 has cp314 wheels, but nothing here gains from it; stay on 3.13.
+
+## D13 — The collection: named vectors, ids from item ids, a versioned name behind an alias
+- One point per slice row, id `UUIDv5(NAMESPACE, "item:<item_id>")` (a unit test pins two values): indexing again
+  replaces points, never duplicates them.
+- Named vectors `image` (the picture) and `title` (the English item name), same model and size, cosine, in RAM;
+  HNSW at Qdrant's defaults. Quantization and HNSW settings are M4's, measured.
+- Payload: the slice row with `color` in lower case; empty colour and brand left out. Keyword payload indexes on
+  `product_type`, `color`, `brand` for M3's filters. `item_name` is stored, not indexed; full-text/BM25 hybrid → M4.
+- Collection `catalog-<model id>-v<INDEX_VERSION>`, searched through the alias `catalog` (`versions.env`). New model
+  or new vector settings = new version, built beside the old one; the alias moves in one atomic call. An existing
+  collection with other vector settings is refused, never altered.
+- `scripts/index_catalog.py --evidence` checks counts (all, per type, through the alias, one colour filter), the
+  payload index types, and for 50 seeded items that the stored vectors equal the file's and search finds them first.
+
+## D14 — Embedding and indexing are separate steps joined by a file
+- `scripts/embed_catalog.py` (needs the model) writes `data/embeddings/<model id>.npz`: item ids, `image` and
+  `title` vectors (float32, unit length) and their provenance (model, commit, sha256 of `dataset/slice.csv`,
+  library versions). It checks each picture against `dataset/images.sha256` before reading it, and reuses the file
+  when model and slice match (`--force` to redo).
+- `scripts/index_catalog.py` (no torch) loads that file into Qdrant and refuses one made from another model, commit
+  or slice. CI exercises the same indexing code with fake vectors; M5's ingest job will be the same split.
+
+## D15 — The fake encoder in CI, a drift check for the real one on the laptop
+- CI never loads the model (no download, no torch): unit tests use `FakeEncoder` (vectors from a hash of the input)
+  and qdrant-client's in-process mode; the integration job indexes fake vectors into the pinned Qdrant.
+- On the laptop, `uv run pytest -m model` and `scripts/model_reference.py` embed probes made from code (a fixed
+  256×256 picture and a sentence, `catalog/probe.py`) and compare them with `tests/model/reference-<id>.json`
+  (written once with `--write`, committed): cosine ≥ 0.999, or a library upgrade changed the model's output. A red and
+  a blue picture must each be nearest their own colour word, which catches a model that loads but is wired wrong.
+- The reference is written only when the colour check passes, and a unit test ties it to the manifest's commit.
+
+## D16 — ABO downloads checked against the server's size (M1 follow-up)
+- `scripts/fetch-abo.sh` compares each finished download with the size the server announces (HEAD, Content-Length)
+  and downloads the file again on a mismatch, before it can be recorded; `--sizes` compares the existing files
+  without changing anything. M1's files were already backed by the published totals; this closes the gap for any
+  future `--record`.
+  

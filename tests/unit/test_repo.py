@@ -107,3 +107,34 @@ def test_check_reports_the_unpinned_placeholder(copy):
     for path in [copy / "versions.env", *pin_qdrant.FILES]:
         path.write_text(path.read_text().replace(current, pin_qdrant.UNPINNED))
     assert pin_qdrant.check() == ["Qdrant is not pinned yet: run uv run python scripts/pin_qdrant.py"]
+
+
+def test_ci_never_installs_the_embed_group():
+    """torch and the model stay on the laptop (D12): every sync skips the group, no `uv run` syncs it back."""
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    commands = [line.split("run:", 1)[1].strip() for line in text.splitlines() if line.strip().startswith("run: uv ")]
+    syncs = [c for c in commands if c.startswith("uv sync")]
+    assert syncs and all("--no-group embed" in c for c in syncs)
+    runs = [c for c in commands if c.startswith("uv run")]
+    assert runs and all(c.startswith("uv run --no-sync") for c in runs)
+
+
+def test_torch_comes_only_from_the_cpu_index():
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    [index] = project["tool"]["uv"]["index"]
+    assert (index["url"], index["explicit"]) == ("https://download.pytorch.org/whl/cpu", True)
+    sources = project["tool"]["uv"]["sources"]
+    assert set(sources) == {"torch", "torchvision"}
+    assert all(source == [{"index": index["name"]}] for source in sources.values())
+    groups = project["dependency-groups"]
+    assert not [d for d in project["project"]["dependencies"] + groups["dev"] if d.startswith(("torch", "open-clip"))]
+    assert project["tool"]["uv"]["default-groups"] == ["dev", "embed"]  # the laptop gets the encoder with `uv sync`
+
+
+def test_the_index_model_has_a_manifest_and_a_reference():
+    model = versions.load()["INDEX_MODEL"]
+    assert (ROOT / "models" / f"{model}.manifest").is_file()
+    assert int(versions.load()["INDEX_VERSION"]) >= 1
+    assert versions.load()["INDEX_ALIAS"] == "catalog"
