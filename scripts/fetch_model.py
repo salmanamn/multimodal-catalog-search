@@ -22,7 +22,7 @@ from catalog import manifest
 
 def summary(pinned: manifest.Manifest, results: list[tuple[manifest.ModelFile, str]]) -> str:
     lines = [
-        "# M2 index model (scripts/fetch_model.py)",
+        "# Model files (scripts/fetch_model.py)",
         f"model: {pinned.id} = {pinned.repo} at {pinned.revision} ({pinned.licence}, dim {pinned.dim})",
         f"folder: {pinned.folder.relative_to(manifest.ROOT)}",
     ]

@@ -72,8 +72,9 @@ def as_reference(measured: dict, pinned: manifest.Manifest) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true", help="write the reference file (first run only)")
+    parser.add_argument("--model", help="model id with a manifest (default: versions.env INDEX_MODEL)")
     args = parser.parse_args()
-    pinned = manifest.load(versions.load()["INDEX_MODEL"])
+    pinned = manifest.load(args.model or versions.load()["INDEX_MODEL"])
     path = reference_path(pinned.id)
     if args.write and path.is_file():
         print(f"FAIL {path.relative_to(versions.ROOT)} exists; --write is for the first run only")

@@ -1,0 +1,17 @@
+# Index (scripts/index_catalog.py)
+embeddings: siglip2-b16-256 at fb14461786ff5cd7b18210817522546f28c7143a, slice sha256 64280f2ca9b4f90e075445674ca8041fd5439fcc27dfc927bc7c6e7661adb745
+collection: catalog-siglip2-b16-256-v1 (exists); named vectors image + title, cosine, in RAM
+points before: 5000, upserted: 5000, after: 5000
+alias: catalog -> catalog-siglip2-b16-256-v1 (unchanged)
+optimiser status: green
+OK   points: 5000 (slice rows: 5000)
+OK   points through the alias catalog: 5000
+OK   per product_type counts match the slice: 20/20
+OK   color = 'black': 323 (slice: 323)
+OK   keyword payload indexes: brand, color, product_type
+OK   text index with BM25 scoring on item_name
+OK   image: stored vector = file's for 50/50
+OK   image: search finds it first for 50/50
+OK   title: stored vector = file's for 50/50
+OK   title: search finds it first for 50/50
+INDEX PASSED: 10/10

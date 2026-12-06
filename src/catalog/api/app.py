@@ -8,6 +8,9 @@ GET  /v1/items/{item_id}/similar?limit=&vector=&product_type=&color=&brand=
 GET  /healthz             the process answers
 GET  /readyz              the encoder is loaded and the alias answers with at least one point
 
+`vector` picks the scoring (catalog/profile.py: image, title, hybrid, and hybrid-bm25 for text); left out, the search
+profile's default for that kind of query applies (D27), and the response says which was used.
+
 Errors are JSON `{"error": <fixed text>, "fields": [<field names>]}`; nothing the client sent is echoed (D18). The one
 exception is a body over the size limit, refused before the app sees it: Starlette's plain-text 413 (D19).
 Endpoints are plain `def`: FastAPI runs them in its thread pool, so a model call doesn't block the event loop.
@@ -29,7 +32,16 @@ from starlette.exceptions import HTTPException
 
 from catalog import encoders
 from catalog.api import images
-from catalog.api.contracts import MAX_LIMIT, ErrorResponse, Filters, Ready, SearchResponse, TextSearch, Vector
+from catalog.api.contracts import (
+    MAX_LIMIT,
+    ErrorResponse,
+    Filters,
+    ImageVector,
+    Ready,
+    SearchResponse,
+    TextSearch,
+    TextVector,
+)
 from catalog.api.search import BackendUnavailable, Searcher
 from catalog.api.settings import Settings
 
@@ -86,7 +98,7 @@ def create_app(settings: Settings, encoder: encoders.Encoder | None = None, clie
     searcher = Searcher(client, settings.alias, encoder, settings.image_base)
     app = FastAPI(
         title="Multimodal catalog search",
-        version="0.3.0",
+        version="0.4.0",
         max_body_size=JSON_LIMIT,
         form_limits={"max_files": 1, "max_fields": 3 * 20 + 2, "max_part_size": 1024},
     )
@@ -113,21 +125,22 @@ def create_app(settings: Settings, encoder: encoders.Encoder | None = None, clie
         log.warning("search backend unavailable: %s", exc)  # the exception class only (search.py)
         return error(503, "search backend unavailable")
 
-    def respond(hits, using: Vector, started: float) -> SearchResponse:
+    def respond(hits, using: TextVector, started: float) -> SearchResponse:
         took = round((time.perf_counter() - started) * 1000, 1)
         return SearchResponse(results=hits, model=encoder.name, vector=using, took_ms=took)
 
     @app.post("/v1/search/text", response_model=SearchResponse, responses=ERRORS)
     def search_text(body: TextSearch) -> SearchResponse:
         started = time.perf_counter()
-        hits = searcher.text(body.query, body.limit, body.vector, body.filters)
-        return respond(hits, body.vector, started)
+        using = body.vector or settings.text_vector
+        hits = searcher.text(body.query, body.limit, using, body.filters)
+        return respond(hits, using, started)
 
     @app.post("/v1/search/image", response_model=SearchResponse, responses=ERRORS, max_body_size=UPLOAD_LIMIT)
     def search_image(
         file: Annotated[UploadFile, File()],
         limit: Annotated[int, Form(ge=1, le=MAX_LIMIT)] = 10,
-        vector: Annotated[Vector, Form()] = "image",
+        vector: Annotated[ImageVector | None, Form()] = None,
         product_type: Annotated[list[str], Form()] = [],  # noqa: B006 FastAPI copies defaults per request
         color: Annotated[list[str], Form()] = [],  # noqa: B006
         brand: Annotated[list[str], Form()] = [],  # noqa: B006
@@ -139,14 +152,15 @@ def create_app(settings: Settings, encoder: encoders.Encoder | None = None, clie
             filters = filters_from(product_type, color, brand)
         except ValidationError as exc:
             raise RequestValidationError(exc.errors()) from None
-        hits = searcher.image(data, limit, vector, filters)
-        return respond(hits, vector, started)
+        using = vector or settings.image_vector
+        hits = searcher.image(data, limit, using, filters)
+        return respond(hits, using, started)
 
     @app.get("/v1/items/{item_id}/similar", response_model=SearchResponse, responses=ERRORS)
     def similar(
         item_id: str,
         limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 10,
-        vector: Annotated[Vector, Query()] = "image",
+        vector: Annotated[ImageVector | None, Query()] = None,
         product_type: Annotated[list[str], Query()] = [],  # noqa: B006
         color: Annotated[list[str], Query()] = [],  # noqa: B006
         brand: Annotated[list[str], Query()] = [],  # noqa: B006
@@ -156,10 +170,11 @@ def create_app(settings: Settings, encoder: encoders.Encoder | None = None, clie
             filters = filters_from(product_type, color, brand)
         except ValidationError as exc:
             raise RequestValidationError(exc.errors()) from None
-        hits = searcher.similar(item_id, limit, vector, filters)
+        using = vector or settings.similar_vector
+        hits = searcher.similar(item_id, limit, using, filters)
         if hits is None:
             raise HTTPException(404)
-        return respond(hits, vector, started)
+        return respond(hits, using, started)
 
     @app.get("/healthz")
     def healthz() -> dict:
