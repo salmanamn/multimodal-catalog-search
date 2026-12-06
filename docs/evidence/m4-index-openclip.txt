@@ -1,0 +1,17 @@
+# Index (scripts/index_catalog.py)
+embeddings: openclip-b32-laion2b at 1a25a446712ba5ee05982a381eed697ef9b435cf, slice sha256 64280f2ca9b4f90e075445674ca8041fd5439fcc27dfc927bc7c6e7661adb745
+collection: catalog-openclip-b32-laion2b-v1 (created); named vectors image + title, cosine, in RAM
+points before: 0, upserted: 5000, after: 5000
+alias: catalog not touched
+optimiser status: green
+OK   points: 5000 (slice rows: 5000)
+OK   points by collection name (no alias): 5000
+OK   per product_type counts match the slice: 20/20
+OK   color = 'black': 323 (slice: 323)
+OK   keyword payload indexes: brand, color, product_type
+OK   text index with BM25 scoring on item_name
+OK   image: stored vector = file's for 50/50
+OK   image: search finds it first for 50/50
+OK   title: stored vector = file's for 50/50
+OK   title: search finds it first for 50/50
+INDEX PASSED: 10/10

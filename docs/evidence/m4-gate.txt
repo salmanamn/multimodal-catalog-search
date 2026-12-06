@@ -1,0 +1,13 @@
+# M4 gate (scripts/eval_search.py gate)
+profile: siglip2-b16-256, text image, picture image, similar hybrid
+tuning split: 400 items; gates = first tuning run - 0.02 (D28)
+OK   alias catalog -> catalog-siglip2-b16-256-v1 (profile: catalog-siglip2-b16-256-v1)
+OK   gates were written for siglip2-b16-256, profile says siglip2-b16-256
+OK   judged.image.ndcg_10: 0.8109 (gate 0.7909)
+OK   known_picture.image.mrr_10: 0.9389 (gate 0.9189)
+OK   known_picture.image.recall_10: 0.9950 (gate 0.9750)
+OK   known_text.image.mrr_10: 0.6378 (gate 0.6178)
+OK   known_text.image.recall_10: 0.8525 (gate 0.8325)
+OK   similar.hybrid.mrr_10: 0.7744 (gate 0.7511)
+OK   similar.hybrid.recall_10: 0.8664 (gate 0.8464)
+GATE PASSED: 9/9

@@ -116,7 +116,8 @@ def test_verify_passes_apart_from_payload_indexes_in_local_mode(client):
     index.index(client, "catalog-fake-v1", "catalog", items, embeddings, report=lambda _: None)
     results = index.verify(client, "catalog-fake-v1", "catalog", items, embeddings, sample=10)
     failed = [text for ok, text in results if not ok]
-    assert failed == ["keyword payload indexes: none"]  # in-process mode keeps no payload schema
+    # in-process mode keeps no payload schema (it does run BM25 text queries: tests/unit/test_hybrid.py)
+    assert failed == ["keyword payload indexes: none", "text index with BM25 scoring on item_name"]
     assert "image: search finds it first for 10/10" in [text for _, text in results]
 
 

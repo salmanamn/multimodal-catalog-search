@@ -13,6 +13,7 @@ from PIL import Image
 from qdrant_client import QdrantClient
 
 from catalog import encoders, index, vectors
+from catalog.api import search
 from catalog.api.app import create_app
 from catalog.api.settings import Settings
 
@@ -64,9 +65,15 @@ def api():
             "INDEX_ALIAS": f"{prefix}-alias",
             "ENCODER": "fake",
             "FAKE_DIM": str(DIM),
+            # M3's defaults, whatever the eval chose for src/catalog/profile.json (D27)
+            "TEXT_VECTOR": "image",
+            "IMAGE_VECTOR": "image",
+            "SIMILAR_VECTOR": "image",
         }
     )
-    yield TestClient(create_app(settings))
+    test_client = TestClient(create_app(settings))
+    test_client.qdrant, test_client.alias = client, f"{prefix}-alias"  # for the BM25 tests (M4)
+    yield test_client
     client.update_collection_aliases(
         change_aliases_operations=[
             index.qm.DeleteAliasOperation(delete_alias=index.qm.DeleteAlias(alias_name=f"{prefix}-alias"))
@@ -122,3 +129,23 @@ def test_a_wrong_key_is_unavailable_not_a_crash():
         "error": "search backend unavailable",
         "fields": [],
     }
+
+
+def test_the_server_keeps_the_bm25_text_index(api):
+    schema = api.qdrant.get_collection(api.alias).payload_schema
+    assert index.has_bm25_index(schema), schema.get(index.TEXT_FIELD)
+
+
+def test_bm25_on_the_server_finds_a_name_by_its_rare_word(api):
+    searcher = search.Searcher(api.qdrant, api.alias, encoders.FakeEncoder(dim=DIM), "https://example.test/i")
+    hits = searcher.run({"bm25": search.text_query("item 17")}, 3, None)
+    assert hits[0].item_id == "A0017" and hits[0].score > hits[1].score
+
+
+def test_hybrid_bm25_through_the_api_keeps_the_filters(api):
+    response = api.post(
+        "/v1/search/text",
+        json={"query": "api test item", "vector": "hybrid-bm25", "limit": 50, "filters": {"product_type": ["RUG"]}},
+    )
+    assert response.json()["vector"] == "hybrid-bm25"
+    assert sorted(ids(response)) == [f"A{k:04d}" for k in range(1, 40, 2)]

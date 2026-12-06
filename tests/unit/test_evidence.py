@@ -14,7 +14,18 @@ REQUIRED = [
     "m2-index.txt",
     "m3-api.txt",
     "m3-mutations.txt",
+    "m4-model-openclip.txt",
+    "m4-embed-openclip.txt",
+    "m4-index-openclip.txt",
+    "m4-index-siglip2.txt",
+    "m4-eval.md",
+    "m4-holdout.md",
+    "m4-ann.md",
+    "m4-gate.txt",
+    "m4-api.txt",
+    "m4-mutations.txt",
 ]
+M2_MODEL = "siglip2-b16-256"  # M2's evidence is history: it names the model of that milestone, whatever M4 chose
 
 
 @pytest.mark.parametrize("name", REQUIRED)
@@ -47,11 +58,11 @@ def test_m2_evidence_reports_success():
     rows = int(params["SLICE_TYPES"]) * int(params["SLICE_PER_TYPE"])
     model = (EVIDENCE / "m2-model.txt").read_text()
     assert "MODEL VERIFIED: 5/5 files\n" in model
-    assert f"model: {params['INDEX_MODEL']} = " in model
+    assert f"model: {M2_MODEL} = " in model
     embed = (EVIDENCE / "m2-embed.txt").read_text()
     assert f"EMBEDDED: {rows} rows\n" in embed
     index = (EVIDENCE / "m2-index.txt").read_text()
-    assert f"collection: catalog-{params['INDEX_MODEL']}-v{params['INDEX_VERSION']} (exists)" in index
+    assert f"collection: catalog-{M2_MODEL}-v{params['INDEX_VERSION']} (exists)" in index
     # written by the second run: re-indexing replaced every point and added none (D13)
     assert f"points before: {rows}, upserted: {rows}, after: {rows}\n" in index
     assert "\nINDEX PASSED: " in index
@@ -61,8 +72,34 @@ def test_m3_evidence_reports_success():
     api = (EVIDENCE / "m3-api.txt").read_text()
     assert "\nAPI SMOKE PASSED: " in api
     assert "\nlatency text (n=20): p50 " in api
-    mutations = (EVIDENCE / "m3-mutations.txt").read_text()
+    assert "MUTATIONS KILLED: 17/17\n" in (EVIDENCE / "m3-mutations.txt").read_text()  # M3's 17
+
+
+def test_m4_challenger_and_bm25_index_evidence():
+    params = versions.load()
+    rows = int(params["SLICE_TYPES"]) * int(params["SLICE_PER_TYPE"])
+    assert "MODEL VERIFIED: 2/2 files\n" in (EVIDENCE / "m4-model-openclip.txt").read_text()
+    assert f"EMBEDDED: {rows} rows\n" in (EVIDENCE / "m4-embed-openclip.txt").read_text()
+    challenger = (EVIDENCE / "m4-index-openclip.txt").read_text()
+    assert "collection: catalog-openclip-b32-laion2b-v1 " in challenger and "alias: catalog not touched\n" in challenger
+    for name in ("m4-index-openclip.txt", "m4-index-siglip2.txt"):
+        text = (EVIDENCE / name).read_text()
+        assert "OK   text index with BM25 scoring on item_name\n" in text and "\nINDEX PASSED: 10/10\n" in text
+
+
+def test_m4_evidence_reports_success():
+    from catalog import profile
+
+    chosen = profile.load()
+    tuning = (EVIDENCE / "m4-eval.md").read_text()
+    assert f"DECIDED: {chosen.model}, text {chosen.text}, picture {chosen.image}, similar {chosen.similar}\n" in tuning
+    assert chosen.decided.startswith("M4 eval, tuning split")
+    assert "\nEVAL DONE\n" in (EVIDENCE / "m4-holdout.md").read_text()
+    assert "\nANN DONE\n" in (EVIDENCE / "m4-ann.md").read_text()
+    assert "\nGATE PASSED: " in (EVIDENCE / "m4-gate.txt").read_text()
+    api = (EVIDENCE / "m4-api.txt").read_text()
+    assert "\nAPI SMOKE PASSED: " in api and "OK   latency gate text: p95 " in api
     import tests_must_fail
 
     total = len(tests_must_fail.MUTATIONS)
-    assert f"MUTATIONS KILLED: {total}/{total}\n" in mutations
+    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m4-mutations.txt").read_text()

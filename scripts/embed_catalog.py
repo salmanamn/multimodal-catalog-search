@@ -91,7 +91,7 @@ def summary(result: vectors.Embeddings, timings: dict[str, float], threads: int,
     title_norms = np.linalg.norm(result.title, axis=1)
     cross = float(np.mean(np.sum(result.image * result.title, axis=1)))
     lines = [
-        "# M2 embeddings (scripts/embed_catalog.py)",
+        "# Embeddings (scripts/embed_catalog.py)",
         f"model: {meta['model']} at {meta['revision']}",
         f"slice: dataset/slice.csv sha256 {meta['slice_sha256']}",
         "versions: " + ", ".join(f"{k} {v}" for k, v in sorted(meta["versions"].items())),
@@ -114,11 +114,12 @@ def summary(result: vectors.Embeddings, timings: dict[str, float], threads: int,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", help="model id with a manifest (default: versions.env INDEX_MODEL)")
     parser.add_argument("--force", action="store_true", help="embed even if the file matches")
     parser.add_argument("--threads", type=int, help="torch CPU threads (default: torch's choice)")
     parser.add_argument("--evidence", type=Path, help="write the summary to this file too")
     args = parser.parse_args()
-    pinned = manifest.load(versions.load()["INDEX_MODEL"])
+    pinned = manifest.load(args.model or versions.load()["INDEX_MODEL"])
     items = abo.read_slice(SLICE)
     sums = fetch_images.read_sums(SUMS)
     target = vectors.path_for(pinned.id)

@@ -221,3 +221,84 @@
 - `scripts/api_smoke.py` times 20 text, 10 picture and 20 similar queries against the real model and index and
   reports p50 and p95 in `docs/evidence/m3-api.txt`. M4 sets the gates, with the eval, once the model and index
   settings are chosen; CPU numbers here are the laptop's, not Container Apps'.
+
+## D24 — Eval sets from the slice, a holdout never tuned against, and a person's judged queries
+- `catalog/evalsets.py` splits the slice per product type with a fixed seed (`EVAL_SEED` 6): 20 items per type for
+  tuning (400) and the next 20 for the holdout (400), disjoint, the same on every machine.
+- Three tasks need no person: an item's **name finds its picture** (scored against pictures only: its own name, or
+  BM25 over it, would find the item's own words — a leak, not a measurement); an **augmented copy of its picture**
+  (crop 80 to 95 %, mirrored half the time, 70 to 100 % size, JPEG 60 to 85, seeded by the item id) finds the item;
+  an item's **variants** — names sharing at least 70 % of their words once brand and colour words are removed, the
+  same product in another colour, size or design (2,057 of the 5,000 items have one; 155 of the tuning items) — are what `/similar` should
+  return. Relevance is never "same product_type": the types overlap (M1).
+- About 30 shopping queries written by Salman (`eval/queries.jsonl`) are graded 0/1/2 on the pooled results of both
+  models and every text scoring (the top 10 of each, as every metric is @10: `eval/pool.jsonl`) with
+  `scripts/judge.py`; the judgements are committed (`eval/judgements.jsonl`). There is one set of judged queries, so
+  nDCG is a tuning number only; the holdout reports the three automatic tasks.
+- Metrics (`catalog/metrics.py`): recall@10 and MRR@10 for the automatic tasks, nDCG@10 (gain 2^grade − 1, ideal
+  from every judgement of the query, unjudged = 0) with judged@10 beside it.
+
+## D25 — Model A/B: SigLIP2 against OpenCLIP ViT-B/32 LAION-2B, each in its own collection
+- The challenger `laion/CLIP-ViT-B-32-laion2B-s34B-b79K` is pinned like D11 by `models/openclip-b32-laion2b.manifest`:
+  commit `1a25a446…f9b435cf`, MIT, dim 512, two files (`open_clip_config.json` 604 B, git blob `1b6eff34…`;
+  `open_clip_model.safetensors` 605,143,316 B, sha256 `ac4f8c4b…2656e6`); no pickles, no tokenizer files (open_clip's
+  own tokenizer is in the package). It loads through the same `OpenClipEncoder` (`local-dir:`, offline).
+- Embedded (`embed_catalog.py --model`) and indexed (`index_catalog.py --model … --no-alias`) as
+  `catalog-openclip-b32-laion2b-v1` beside SigLIP2's collection; the alias moves only if the rules say so (D27).
+- Its model card calls any deployed use "currently out of scope" (no licence restriction). If it wins in the lab,
+  M6 has to revisit that before it is served on Azure; SigLIP2 (Apache-2.0) has no such note.
+
+## D26 — Hybrid scoring: RRF over the two vectors and Qdrant 1.20's BM25 on the item names
+- Qdrant 1.20 scores BM25 directly on a full-text payload index (`scoring: bm25`): no sparse vectors, no tokenizer
+  or IDF table of ours. `item_name` gets that index (word tokenizer, lower case, no stemming or stopwords: the
+  in-process client implements only the default tokenization, so the unit tests run the same scoring the server
+  does). Adding the index to the existing collection needs no new version; `index.verify` checks it.
+- A request's `vector`: `image`, `title`, `hybrid` (both vectors) or `hybrid-bm25` (both plus BM25, text queries
+  only; pictures and similar items answer 422). Fused queries send one prefetch per source, each with the request's
+  filter, 50 candidates each, merged by RRF with k = 60 (given explicitly; Qdrant's default k is smaller). BM25 is
+  queried with k1 1.2 and b 0.75, also explicit. Hybrid scores are fused ranks (≈ 0.03), not cosines.
+
+## D27 — Pre-registered rules choose the model and the scoring; the profile records the choice
+- Written before any number was seen, applied by `scripts/eval_search.py compare --decide` on the tuning split only:
+  the challenger replaces the incumbent only if its judged nDCG@10 is at least 0.02 higher and neither known-item
+  recall@10 (name, picture) is more than 0.02 lower; per kind of query the scoring is the simplest candidate within
+  0.01 of the best (nDCG@10 for text; MRR@10 for pictures and similar items; simpler = image, title, hybrid,
+  hybrid-bm25). `/similar` chooses between `image` and `hybrid` only: `title` would be graded on its own answer (the
+  variants are defined by the names). The rules refuse to decide with fewer than 25 judged queries or a judged@10
+  below 0.95 for any candidate.
+- The choice lands in `src/catalog/profile.json` (model + default scoring per kind of query), which the API reads
+  for its defaults (`TEXT_VECTOR`, `IMAGE_VECTOR`, `SIMILAR_VECTOR`, `ENCODER` still override); if the model
+  changes, `versions.env INDEX_MODEL` changes with it and the next `index_catalog.py` moves the alias. A unit test
+  keeps the two equal; a drift reference is written for both models, so either can be served.
+
+## D28 — Gates: the first tuning run minus 0.02; the holdout is reported, never gated
+- `compare --decide` writes `eval/gates.json`: the chosen configuration's tuning numbers minus 0.02 (recall@10 and
+  MRR@10 of the three automatic tasks, nDCG@10 of the judged queries). `eval_search.py gate` re-measures that
+  configuration through the alias and fails below any gate, or if the alias or the gates don't match the profile
+  (`docs/evidence/m4-gate.txt`). It runs on the laptop after any change to the model, the index or the scoring.
+- The holdout (`compare --split holdout`) is reported beside the gates and can't decide (`--decide` refuses it). A
+  fix made because of a holdout number needs a new holdout first (Project 3's D12).
+
+## D29 — HNSW and quantization: measured on throwaway copies, the served collection keeps the defaults
+- At 5,000 points one float32 vector set is 15 MB (SigLIP2) or 10 MB (OpenCLIP): under Qdrant's 20,000 KB
+  plain-index threshold per segment, so the served collection is searched exactly and `m`/`ef` change nothing.
+  `eval_search.py ann` records its indexed-vector count to show it.
+- For M6's sizing it builds throwaway copies with HNSW forced (thresholds 10 KB, two segments): float32 m 16 and
+  m 32, scalar int8 with rescoring, and Qdrant 1.20's TurboQuant `turbo8` storage; each at hnsw_ef 32 and 128, with
+  overlap@10 against exact float32 search (numpy) and per-query latency, into `docs/evidence/m4-ann.md`. The
+  smallest variant with overlap@10 ≥ 0.99 at hnsw_ef 128 is the sizing input; nothing changes in M4.
+
+## D30 — Latency gates on the laptop CPU
+- `scripts/api_smoke.py --gate`: p95 at most 150 ms for text, 400 ms for a picture upload, 50 ms for similar items
+  (`versions.env LATENCY_P95_*`), measured with the profile's default scoring — about twice M3's p95 (75 / 265 /
+  12 ms), a regression guard, not a service level. Container Apps' CPU is another machine: M6 measures again.
+
+## D31 — The eval's code is tested and broken on purpose; the eval itself runs on the laptop
+- CI unit-tests the metrics on hand-worked numbers, the split, augmentation, variants, the rules and the gates, and
+  hybrid scoring over in-process Qdrant; the integration job checks the BM25 index and fused queries on the real
+  server. `tests_must_fail.py` adds 17 mutations (34 in all): metric formulas, split overlap and seed, augmentation,
+  variants, the model margin and recall guard, the simplest-candidate rule, the judged-query minimum, the gate
+  direction, a holdout that decides, unfiltered prefetches, BM25 dropped from `hybrid-bm25`, an ignored latency gate.
+- The eval needs the models, so it runs on the laptop only; its outputs are committed: `eval/` (queries, pool,
+  judgements, gates), `src/catalog/profile.json`, and `docs/evidence/m4-eval.md`, `m4-holdout.md`, `m4-ann.md`,
+  `m4-gate.txt`, `m4-api.txt`, `m4-mutations.txt`.

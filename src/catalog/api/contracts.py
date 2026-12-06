@@ -10,7 +10,9 @@ MAX_QUERY = 200
 MAX_VALUES = 20  # per filter field
 
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-Vector = Literal["image", "title"]
+# What a query is scored against (catalog/profile.py, D26). Leaving it out takes the profile's default (D27).
+TextVector = Literal["image", "title", "hybrid", "hybrid-bm25"]
+ImageVector = Literal["image", "title", "hybrid"]  # pictures and similar items: no words for BM25
 
 
 class Strict(BaseModel):
@@ -28,7 +30,7 @@ class Filters(Strict):
 class TextSearch(Strict):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUERY)]
     limit: int = Field(10, ge=1, le=MAX_LIMIT)
-    vector: Vector = "image"  # text finds pictures by default; "title" compares with item names
+    vector: TextVector | None = None  # None: the profile's default for text queries
     filters: Filters = Field(default_factory=Filters)
 
 
@@ -45,7 +47,7 @@ class Hit(BaseModel):
 class SearchResponse(BaseModel):
     results: list[Hit]
     model: str
-    vector: Vector
+    vector: TextVector  # the scoring used, the default resolved; hybrid scores are fused ranks, not cosines
     took_ms: float
 
 

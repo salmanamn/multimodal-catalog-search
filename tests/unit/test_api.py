@@ -52,7 +52,9 @@ def catalog(n: int = 30) -> tuple[list[abo.Item], vectors.Embeddings]:
 
 
 def settings(**env) -> Settings:
-    return Settings.from_env({"QDRANT_API_KEY": "k" * 32, "ENCODER": "fake", "FAKE_DIM": str(DIM), **env})
+    # the scoring pinned to M3's defaults, whatever the eval chose for src/catalog/profile.json (D27)
+    pinned = {"TEXT_VECTOR": "image", "IMAGE_VECTOR": "image", "SIMILAR_VECTOR": "image"}
+    return Settings.from_env({"QDRANT_API_KEY": "k" * 32, "ENCODER": "fake", "FAKE_DIM": str(DIM), **pinned, **env})
 
 
 @pytest.fixture
@@ -237,8 +239,14 @@ def test_settings_refuse(env, message):
 
 
 def test_settings_defaults():
+    from catalog import profile
+
     loaded = Settings.from_env({"QDRANT_API_KEY": "k" * 32})
-    assert (loaded.alias, loaded.encoder, loaded.qdrant_url) == ("catalog", "siglip2-b16-256", "http://127.0.0.1:6333")
+    assert (loaded.alias, loaded.encoder, loaded.qdrant_url) == (
+        "catalog",
+        profile.load().model,
+        "http://127.0.0.1:6333",
+    )
     assert loaded.threads is None and loaded.image_base == DEFAULT_IMAGE_BASE
 
 

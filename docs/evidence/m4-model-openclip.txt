@@ -1,0 +1,10 @@
+# Model files (scripts/fetch_model.py)
+model: openclip-b32-laion2b = laion/CLIP-ViT-B-32-laion2B-s34B-b79K at 1a25a446712ba5ee05982a381eed697ef9b435cf (mit, dim 512)
+folder: data/models/laion--CLIP-ViT-B-32-laion2B-s34B-b79K/1a25a446712ba5ee05982a381eed697ef9b435cf
+OK   open_clip_config.json: fetched
+OK   open_clip_model.safetensors: fetched
+bytes: 605143920 (577.1 MiB)
+sha256 of every file (the manifest pins small files by git blob id):
+  4302a891b495ad0966d1e7eeff102b5f34a3f1e647e57a9198933f862d5f8ba7  open_clip_config.json
+  ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6  open_clip_model.safetensors
+MODEL VERIFIED: 2/2 files

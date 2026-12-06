@@ -3,8 +3,12 @@
 - Collection `catalog-<model id>-v<n>`, reached through the alias `catalog`: a new model or new settings get a new
   collection, built beside the old one, and the alias moves in one atomic call.
 - Point id = UUIDv5(NAMESPACE, "item:<item_id>"): indexing again replaces points, never adds duplicates.
-- Named vectors `image` and `title`, same model and size, cosine, kept in RAM; HNSW at Qdrant's defaults (M4 tunes).
+- Named vectors `image` and `title`, same model and size, cosine, kept in RAM; HNSW at Qdrant's defaults. At 5,000
+  points each vector set stays under Qdrant's indexing threshold, so search is exact (D29 measures HNSW apart).
 - Payload: the slice row, colour in lower case; keyword indexes on product_type, color and brand for filters (M3).
+- A full-text index on item_name with BM25 scoring (Qdrant 1.20, D26): BM25 over the names without sparse vectors;
+  Qdrant derives the statistics from the stored names. Default word tokenizer, lower case, no stemming or stopwords.
+  Adding it to an existing collection needs no new version (the vectors don't change).
 """
 
 import random
@@ -22,6 +26,7 @@ from catalog.vectors import NAMED, Embeddings
 
 NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/salmanamn/multimodal-catalog-search")
 KEYWORD_FIELDS = ("product_type", "color", "brand")
+TEXT_FIELD = "item_name"  # BM25 over the English item names (D26)
 BATCH = 256
 
 
@@ -67,6 +72,23 @@ def vectors_config(dim: int) -> dict[str, qm.VectorParams]:
     return {name: qm.VectorParams(size=dim, distance=qm.Distance.COSINE, on_disk=False) for name in NAMED}
 
 
+def text_index_params() -> qm.TextIndexParams:
+    return qm.TextIndexParams(
+        type=qm.TextIndexType.TEXT,
+        tokenizer=qm.TokenizerType.WORD,
+        lowercase=True,
+        scoring=qm.TextScoringParams(type=qm.TextScoringType.BM25),
+    )
+
+
+def has_bm25_index(schema: dict) -> bool:
+    info = schema.get(TEXT_FIELD)
+    if info is None or getattr(info.data_type, "value", info.data_type) != "text":
+        return False
+    scoring = getattr(info.params, "scoring", None)
+    return scoring is True or getattr(getattr(scoring, "type", None), "value", None) == "bm25"
+
+
 def config_problems(client: QdrantClient, name: str, dim: int) -> list[str]:
     """Differences between an existing collection's vectors and what this code would create."""
     vectors = client.get_collection(name).config.params.vectors
@@ -95,6 +117,8 @@ def ensure_collection(client: QdrantClient, name: str, dim: int) -> str:
     for field in KEYWORD_FIELDS:
         if field not in indexed:
             client.create_payload_index(name, field_name=field, field_schema=qm.PayloadSchemaType.KEYWORD, wait=True)
+    if not has_bm25_index(indexed):
+        client.create_payload_index(name, field_name=TEXT_FIELD, field_schema=text_index_params(), wait=True)
     return outcome
 
 
@@ -164,7 +188,8 @@ def verify(
     total = count(client, name)
     results.append((total == len(items), f"points: {total} (slice rows: {len(items)})"))
     via_alias = count(client, alias)
-    results.append((via_alias == total, f"points through the alias {alias}: {via_alias}"))
+    where = f"through the alias {alias}" if alias != name else "by collection name (no alias)"
+    results.append((via_alias == total, f"points {where}: {via_alias}"))
     expected = Counter(item.product_type for item in items)
     wrong = [t for t, n in sorted(expected.items()) if count(client, name, product_type=t) != n]
     results.append(
@@ -178,6 +203,7 @@ def verify(
     schema = client.get_collection(name).payload_schema or {}
     keyword = sorted(f for f, info in schema.items() if getattr(info.data_type, "value", info.data_type) == "keyword")
     results.append((keyword == sorted(KEYWORD_FIELDS), f"keyword payload indexes: {', '.join(keyword) or 'none'}"))
+    results.append((has_bm25_index(schema), f"text index with BM25 scoring on {TEXT_FIELD}"))
     picked = random.Random(seed).sample(list(items), min(sample, len(items)))  # noqa: S311 not crypto
     records = client.retrieve(name, ids=[point_id(i.item_id) for i in picked], with_vectors=True, with_payload=True)
     by_item = {r.payload["item_id"]: r for r in records}
@@ -202,17 +228,18 @@ def verify(
 def index(
     client: QdrantClient,
     name: str,
-    alias: str,
+    alias: str | None,
     items: Sequence[CatalogItem],
     embeddings: Embeddings,
     report: Callable[[str], None] = print,
 ) -> dict:
-    """The whole run: collection, upsert, alias. Returns what happened, for the evidence."""
+    """The whole run: collection, upsert, alias (None: leave every alias alone, M4's challenger, D25). Returns what
+    happened, for the evidence."""
     outcome = ensure_collection(client, name, embeddings.dim)
     before = count(client, name)
     report(f"collection {name}: {outcome}, {before} points before")
     written = upsert(client, name, items, embeddings)
     after = count(client, name)
     report(f"upserted {written} points, {after} points after")
-    moved = point_alias(client, alias, name)
+    moved = point_alias(client, alias, name) if alias else "not touched"
     return {"collection": outcome, "before": before, "upserted": written, "after": after, "alias": moved}

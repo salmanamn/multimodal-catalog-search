@@ -84,6 +84,69 @@ MUTATIONS = [
         r'IMAGE_PATH = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{6,64}\.(?:jpg|png)$")',
         r'IMAGE_PATH = re.compile(r"^.+\.(?:jpg|png)$")',
     ),
+    # M4 (D31): the metrics, the eval sets, the pre-registered rules, the gates and hybrid scoring
+    Mutation("recall-not-capped-at-k", "src/catalog/metrics.py", "/ min(len(relevant), k)", "/ len(relevant)"),
+    Mutation("mrr-off-by-one", "src/catalog/metrics.py", "return 1.0 / rank", "return 1.0 / (rank + 1)"),
+    Mutation(
+        "ndcg-ideal-from-retrieved",
+        "src/catalog/metrics.py",
+        "ideal = dcg(sorted(judged.values(), reverse=True)[:k])",
+        "ideal = dcg(sorted((judged.get(i, 0) for i in ranked[:k]), reverse=True))",
+    ),
+    Mutation("ndcg-linear-gain", "src/catalog/metrics.py", "(2**grade - 1)", "grade"),
+    Mutation(
+        "holdout-overlaps-tuning",
+        "src/catalog/evalsets.py",
+        "holdout += ids[per_type : 2 * per_type]",
+        "holdout += ids[:per_type]",
+    ),
+    Mutation(
+        "split-ignores-seed",
+        "src/catalog/evalsets.py",
+        'random.Random(f"eval:{seed}:{product_type}")',
+        'random.Random(f"eval:{product_type}")',
+    ),
+    Mutation("augment-returns-original", "src/catalog/evalsets.py", "return buffer.getvalue()", "return data"),
+    Mutation(
+        "variants-keep-brand-and-colour",
+        "src/catalog/evalsets.py",
+        "words(item.item_name) - words(item.brand) - words(item.color)",
+        "words(item.item_name)",
+    ),
+    Mutation(
+        "model-margin-ignored",
+        "src/catalog/evaluation.py",
+        "better = ndcg[challenger] >= ndcg[incumbent] + MODEL_MARGIN",
+        "better = ndcg[challenger] > ndcg[incumbent]",
+    ),
+    Mutation(
+        "recall-guard-ignored",
+        "src/catalog/evaluation.py",
+        "model = challenger if better and no_worse else incumbent",
+        "model = challenger if better else incumbent",
+    ),
+    Mutation("best-not-simplest", "src/catalog/evaluation.py", "scores[c] >= top - SIMPLER_WITHIN", "scores[c] >= top"),
+    Mutation("too-few-judged-queries", "src/catalog/evaluation.py", "MIN_QUERIES = 25", "MIN_QUERIES = 2"),
+    Mutation(
+        "gate-above-the-baseline",
+        "src/catalog/evaluation.py",
+        "round(measured(results, name) - GATE_MARGIN, 4)",
+        "round(measured(results, name) + GATE_MARGIN, 4)",
+    ),
+    Mutation("holdout-decides", "scripts/eval_search.py", 'if args.decide and args.split != "tuning":', "if False:"),
+    Mutation(
+        "prefetch-unfiltered",
+        "src/catalog/api/search.py",
+        "limit=max(limit, PREFETCH), filter=flt)",
+        "limit=max(limit, PREFETCH))",
+    ),
+    Mutation(
+        "hybrid-without-bm25",
+        "src/catalog/profile.py",
+        '"hybrid-bm25": ("image", "title", "bm25"),',
+        '"hybrid-bm25": ("image", "title"),',
+    ),
+    Mutation("latency-gate-ignored", "scripts/api_smoke.py", "checks.append((p95 <= budget,", "checks.append((True,"),
 ]
 
 
@@ -139,7 +202,7 @@ def main() -> int:
     started = time.perf_counter()
     results = run(chosen)
     killed = sum(outcome.startswith("killed") for _, outcome in results)
-    lines = ["# M3 tests must fail (scripts/tests_must_fail.py)"]
+    lines = ["# Tests must fail (scripts/tests_must_fail.py)"]
     lines += [f"{'OK  ' if outcome.startswith('killed') else 'FAIL'} {name}: {outcome}" for name, outcome in results]
     lines.append(f"took {time.perf_counter() - started:.0f} s")
     lines.append(f"MUTATIONS KILLED: {killed}/{len(chosen)}")

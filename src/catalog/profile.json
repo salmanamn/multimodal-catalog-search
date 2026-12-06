@@ -1,0 +1,7 @@
+{
+  "decided": "M4 eval, tuning split, rules D27: siglip2-b16-256",
+  "image": "image",
+  "model": "siglip2-b16-256",
+  "similar": "hybrid",
+  "text": "image"
+}

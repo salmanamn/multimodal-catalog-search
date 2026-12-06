@@ -31,11 +31,13 @@ def stale(meta: dict, pinned: manifest.Manifest, slice_sha256: str) -> list[str]
 
 def summary(name: str, alias: str, run: dict, checks: list[tuple[bool, str]], status: str, meta: dict) -> str:
     lines = [
-        "# M2 index (scripts/index_catalog.py)",
+        "# Index (scripts/index_catalog.py)",
         f"embeddings: {meta['model']} at {meta['revision']}, slice sha256 {meta['slice_sha256']}",
         f"collection: {name} ({run['collection']}); named vectors image + title, cosine, in RAM",
         f"points before: {run['before']}, upserted: {run['upserted']}, after: {run['after']}",
-        f"alias: {alias} -> {name} ({run['alias']})",
+        f"alias: {alias} -> {name} ({run['alias']})"
+        if run["alias"] != "not touched"
+        else f"alias: {alias} not touched",
         f"optimiser status: {status}",
     ]
     lines += [f"{'OK  ' if ok else 'FAIL'} {text}" for ok, text in checks]
@@ -46,10 +48,12 @@ def summary(name: str, alias: str, run: dict, checks: list[tuple[bool, str]], st
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--model", help="model id with a manifest (default: versions.env INDEX_MODEL)")
+    parser.add_argument("--no-alias", action="store_true", help="leave the alias alone (the A/B challenger, D25)")
     parser.add_argument("--evidence", type=Path, help="write the summary to this file too")
     args = parser.parse_args()
     values = versions.load()
-    pinned = manifest.load(values["INDEX_MODEL"])
+    pinned = manifest.load(args.model or values["INDEX_MODEL"])
     source = vectors.path_for(pinned.id)
     if not source.is_file():
         print(f"FAIL {source.relative_to(versions.ROOT)} is missing: run scripts/embed_catalog.py")
@@ -67,9 +71,9 @@ def main() -> int:
     items = abo.read_slice(embed_catalog.SLICE)
     name = index.collection_name(pinned.id, values["INDEX_VERSION"])
     alias = values["INDEX_ALIAS"]
-    run = index.index(client, name, alias, items, embeddings)
+    run = index.index(client, name, None if args.no_alias else alias, items, embeddings)
     status = index.wait_green(client, name)
-    checks = index.verify(client, name, alias, items, embeddings)
+    checks = index.verify(client, name, name if args.no_alias else alias, items, embeddings)
     text = summary(name, alias, run, checks, status, embeddings.meta)
     print(text, end="")
     if args.evidence:

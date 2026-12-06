@@ -1,0 +1,14 @@
+# The challenger in M4's model A/B (D25): OpenCLIP ViT-B/32 trained on LAION-2B, pinned by Hugging Face commit and
+# by the hash of every file it needs (D11). scripts/fetch_model.py --model openclip-b32-laion2b downloads them.
+# Read twice from https://huggingface.co/api/models/laion/CLIP-ViT-B-32-laion2B-s34B-b79K/tree/<revision> on
+# 2026-12-05; open_clip_config.json was rebuilt byte for byte (604 bytes, sha256 4302a891…5f8ba7).
+# The tokenizer is open_clip's own (bundled with the package), so no tokenizer files. Left out on purpose: the
+# pickles (open_clip_pytorch_model.bin, pytorch_model.bin) and the transformers copy (model.safetensors, config.json).
+# The model card calls any deployed use "currently out of scope" (MIT licence, no use restriction): a lab baseline.
+id openclip-b32-laion2b
+repo laion/CLIP-ViT-B-32-laion2B-s34B-b79K
+revision 1a25a446712ba5ee05982a381eed697ef9b435cf
+licence mit
+dim 512
+file open_clip_config.json 604 git-sha1 1b6eff34f99870baea40be64f7cab5443677efce
+file open_clip_model.safetensors 605143316 sha256 ac4f8c4b88af6d963118cbf40ad93176d092abbedfcb752601ae1866352656e6

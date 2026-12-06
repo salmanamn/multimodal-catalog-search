@@ -4,7 +4,7 @@ Generated from the headings of [decisions.md](decisions.md) by `scripts/decision
 hand. `tests/unit/test_decisions.py` fails when this file and the headings disagree, or when a number is
 missing or used twice.
 
-23 decisions (D1–D23): 0 updated by a later one, 0 with a status of
+31 decisions (D1–D31): 0 updated by a later one, 0 with a status of
 their own (open questions, workarounds); the rest accepted as written.
 
 | # | Decision | Status |
@@ -32,3 +32,11 @@ their own (open questions, workarounds); the rest accepted as written.
 | [D21](decisions.md#d21--configuration-from-the-environment-qdrant-only-through-the-alias) | Configuration from the environment, Qdrant only through the alias | accepted |
 | [D22](decisions.md#d22--tests-must-fail-a-fourth-required-check) | Tests must fail: a fourth required check | accepted |
 | [D23](decisions.md#d23--latency-is-measured-on-the-laptop-and-reported-not-gated-yet) | Latency is measured on the laptop and reported, not gated (yet) | accepted |
+| [D24](decisions.md#d24--eval-sets-from-the-slice-a-holdout-never-tuned-against-and-a-persons-judged-queries) | Eval sets from the slice, a holdout never tuned against, and a person's judged queries | accepted |
+| [D25](decisions.md#d25--model-ab-siglip2-against-openclip-vit-b32-laion-2b-each-in-its-own-collection) | Model A/B: SigLIP2 against OpenCLIP ViT-B/32 LAION-2B, each in its own collection | accepted |
+| [D26](decisions.md#d26--hybrid-scoring-rrf-over-the-two-vectors-and-qdrant-120s-bm25-on-the-item-names) | Hybrid scoring: RRF over the two vectors and Qdrant 1.20's BM25 on the item names | accepted |
+| [D27](decisions.md#d27--pre-registered-rules-choose-the-model-and-the-scoring-the-profile-records-the-choice) | Pre-registered rules choose the model and the scoring; the profile records the choice | accepted |
+| [D28](decisions.md#d28--gates-the-first-tuning-run-minus-002-the-holdout-is-reported-never-gated) | Gates: the first tuning run minus 0.02; the holdout is reported, never gated | accepted |
+| [D29](decisions.md#d29--hnsw-and-quantization-measured-on-throwaway-copies-the-served-collection-keeps-the-defaults) | HNSW and quantization: measured on throwaway copies, the served collection keeps the defaults | accepted |
+| [D30](decisions.md#d30--latency-gates-on-the-laptop-cpu) | Latency gates on the laptop CPU | accepted |
+| [D31](decisions.md#d31--the-evals-code-is-tested-and-broken-on-purpose-the-eval-itself-runs-on-the-laptop) | The eval's code is tested and broken on purpose; the eval itself runs on the laptop | accepted |

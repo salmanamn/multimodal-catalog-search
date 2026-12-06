@@ -1,11 +1,13 @@
-"""Smoke test of the running search API (M3) on the laptop: the real model over the real index.
+"""Smoke test of the running search API (M3, M4) on the laptop: the real model over the real index.
 
-uv run python scripts/api_smoke.py [--url http://127.0.0.1:8000] [--evidence FILE]
+uv run python scripts/api_smoke.py [--url http://127.0.0.1:8000] [--gate] [--evidence FILE]
 
-Checks behaviour, not ranking quality (M4 measures that): readiness, the shape and order of results, filters, a
-catalog picture finding its own item (in the first 5, score at least 0.99), similar items leaving the item out, the
-error paths (404, 413, 415, 422 without echoing input). Then latency: 20 text, 10 picture and 20 similar queries,
-p50 and p95 (reported, not gated, D23). Item names in the report have `@` replaced, so the evidence stays clean (D7).
+Checks behaviour, not ranking quality (scripts/eval_search.py measures that): readiness, the shape and order of
+results, the profile's default scoring (D27) and hybrid-bm25 answering, filters, a catalog picture finding its own
+item against pictures (in the first 5, score at least 0.99), similar items leaving the item out, the error paths
+(404, 413, 415, 422 without echoing input). Then latency with the default scoring: 20 text, 10 picture and 20
+similar queries, p50 and p95; with --gate, each p95 must stay within versions.env LATENCY_P95_* (D30). Item names in
+the report have `@` replaced, so the evidence stays clean (D7).
 """
 
 import argparse
@@ -18,6 +20,8 @@ from pathlib import Path
 import abo
 import httpx2
 import versions
+
+from catalog import profile
 
 SLICE = versions.ROOT / "dataset" / "slice.csv"
 IMAGES = versions.ROOT / "data" / "abo" / "images" / "small"
@@ -62,6 +66,16 @@ def run(client: httpx2.Client, items: list[abo.Item]) -> tuple[list[tuple[bool, 
     body = ready.json()
     check(ready.status_code == 200 and body.get("points") == len(items), f"GET /readyz: {ready.status_code} {body}")
 
+    chosen = profile.load()
+    response = client.post("/v1/search/text", json={"query": "grey fabric sofa", "limit": 5})
+    used = response.json().get("vector")
+    check(response.status_code == 200 and used == chosen.text, f"default text scoring: {used} (profile: {chosen.text})")
+    response = client.post("/v1/search/text", json={"query": "grey fabric sofa", "limit": 10, "vector": "hybrid-bm25"})
+    check(
+        response.status_code == 200 and len(response.json().get("results", [])) == 10,
+        f"hybrid-bm25: {response.status_code}, {len(response.json().get('results', []))} results",
+    )
+
     for query in ("running shoes", "oak dining table"):
         response = client.post("/v1/search/text", json={"query": query, "limit": 10})
         results = response.json().get("results", [])
@@ -90,7 +104,7 @@ def run(client: httpx2.Client, items: list[abo.Item]) -> tuple[list[tuple[bool, 
     item = pick(items, "CHAIR")
     picture = (IMAGES / item.path).read_bytes()
     response = client.post(
-        "/v1/search/image", files={"file": ("chair.jpg", picture, "image/jpeg")}, data={"limit": "5"}
+        "/v1/search/image", files={"file": ("chair.jpg", picture, "image/jpeg")}, data={"limit": "5", "vector": "image"}
     )
     results = response.json().get("results", [])
     own = next((n for n, r in enumerate(results, start=1) if r["item_id"] == item.item_id), None)
@@ -127,7 +141,7 @@ def run(client: httpx2.Client, items: list[abo.Item]) -> tuple[list[tuple[bool, 
     return checks, notes
 
 
-def latency(client: httpx2.Client, items: list[abo.Item]) -> list[str]:
+def latency(client: httpx2.Client, items: list[abo.Item]) -> dict[str, list[float]]:
     timings: dict[str, list[float]] = {"text": [], "picture": [], "similar": []}
 
     def timed(kind: str, call) -> None:
@@ -146,6 +160,10 @@ def latency(client: httpx2.Client, items: list[abo.Item]) -> list[str]:
         )
     for item in items[:: len(items) // 20][:20]:
         timed("similar", lambda i=item: client.get(f"/v1/items/{i.item_id}/similar"))
+    return timings
+
+
+def latency_lines(timings: dict[str, list[float]]) -> list[str]:
     lines = []
     for kind, values in timings.items():
         p50, p95 = statistics.median(values), percentile(values, 0.95)
@@ -153,23 +171,38 @@ def latency(client: httpx2.Client, items: list[abo.Item]) -> list[str]:
     return lines
 
 
+def latency_gates(timings: dict[str, list[float]], budgets: dict[str, str]) -> list[tuple[bool, str]]:
+    names = {"text": "LATENCY_P95_TEXT_MS", "picture": "LATENCY_P95_IMAGE_MS", "similar": "LATENCY_P95_SIMILAR_MS"}
+    checks = []
+    for kind, name in names.items():
+        p95, budget = percentile(timings[kind], 0.95), int(budgets[name])
+        checks.append((p95 <= budget, f"latency gate {kind}: p95 {p95:.0f} ms (at most {budget} ms)"))
+    return checks
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
+    parser.add_argument("--gate", action="store_true", help="fail if a p95 exceeds versions.env LATENCY_P95_* (D30)")
     parser.add_argument("--evidence", type=Path, help="write the report to this file too")
     args = parser.parse_args()
     items = abo.read_slice(SLICE)
+    timing_lines = ["latency: skipped (a check failed)"]
     try:
         with httpx2.Client(base_url=args.url, timeout=60) as client:
             checks, notes = run(client, items)
-            timings = latency(client, items) if all(ok for ok, _ in checks) else ["latency: skipped (a check failed)"]
+            if all(ok for ok, _ in checks):
+                timings = latency(client, items)
+                timing_lines = latency_lines(timings)
+                if args.gate:
+                    checks += latency_gates(timings, versions.load())
     except httpx2.TransportError as error:
         print(f"FAIL cannot reach the API at {args.url}: {type(error).__name__} (is uvicorn running?)")
         return 1
     failed = sum(not ok for ok, _ in checks)
-    lines = ["# M3 search API smoke (scripts/api_smoke.py)"]
+    lines = ["# Search API smoke (scripts/api_smoke.py)"]
     lines += [f"{'OK  ' if ok else 'FAIL'} {text}" for ok, text in checks]
-    lines += notes + timings
+    lines += notes + timing_lines
     lines.append(f"API SMOKE {'PASSED' if not failed else 'FAILED'}: {len(checks) - failed}/{len(checks)}")
     text = "\n".join(lines) + "\n"
     print(text, end="")

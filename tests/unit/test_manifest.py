@@ -113,13 +113,16 @@ def test_urls_are_built_from_the_pinned_commit():
         manifest.tree_url("file:///etc", pinned)
 
 
-def test_the_index_model_is_pinned():
-    pinned = manifest.load(versions.load()["INDEX_MODEL"])
+@pytest.mark.parametrize("key", ["INDEX_MODEL", "AB_INCUMBENT", "AB_CHALLENGER"])
+def test_the_models_are_pinned(key):
+    pinned = manifest.load(versions.load()[key])
     assert manifest.REVISION.match(pinned.revision)
-    assert pinned.licence == "apache-2.0"
+    assert pinned.licence in ("apache-2.0", "mit")
     names = {f.name for f in pinned.files}
-    # what open_clip's local-dir loader reads: its config, the weights, the tokenizer files
-    assert {"open_clip_config.json", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"} <= names
+    # what open_clip's local-dir loader reads: its config, the weights and, for SigLIP2, the tokenizer files
+    assert "open_clip_config.json" in names
+    if pinned.id.startswith("siglip2"):
+        assert {"tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"} <= names
     weights = [n for n in names if n.endswith((".safetensors", ".bin", ".pt", ".pth", ".ckpt"))]
     assert weights == ["open_clip_model.safetensors"]  # safetensors only: no pickle is ever downloaded or loaded
     large = [f for f in pinned.files if f.size > 10 * 1024 * 1024]

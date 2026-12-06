@@ -93,6 +93,7 @@ def test_payload_indexes_are_keyword(qdrant):
         "product_type": "keyword",
         "color": "keyword",
         "brand": "keyword",
+        "item_name": "text",  # M4: the BM25 full-text index (D26)
     }
     assert index.count(client, f"{prefix}-v1", brand="Acme") == 45
 
