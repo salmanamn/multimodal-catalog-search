@@ -32,6 +32,9 @@ REQUIRED = [
     "m5-gateway.txt",
     "m5-trivy.txt",
     "m5-mutations.txt",
+    "m6-iac-static.txt",
+    "m6-iac-gate.txt",
+    "m6-mutations.txt",
 ]
 M2_MODEL = "siglip2-b16-256"  # M2's evidence is history: it names the model of that milestone, whatever M4 chose
 
@@ -132,7 +135,26 @@ def test_m5_containers_gateway_and_scan_evidence():
     assert "OK   GET /status-0123456789abcdef (the gateway): 200\n" in gateway
     assert "\nAPI SMOKE PASSED: 18/18\n" in gateway and "OK   latency gate picture: p95 " in gateway
     assert "\nSCAN PASSED: 2/2 images\n" in (EVIDENCE / "m5-trivy.txt").read_text()
+    assert "MUTATIONS KILLED: 53/53\n" in (EVIDENCE / "m5-mutations.txt").read_text()  # M5's 53
+
+
+def test_m6_iac_evidence():
+    """The stack validated and scanned (both envs), planned against floci-az, gated, every IaC mutation denied (D47);
+    never applied (D1)."""
+    import iac_must_fail
     import tests_must_fail
 
+    denied = f"{len(iac_must_fail.MUTATIONS)}/{len(iac_must_fail.MUTATIONS)} mutations denied\n"
+    static = (EVIDENCE / "m6-iac-static.txt").read_text()
+    assert "\nOK   terraform fmt\n" in static
+    for env in ("infra/envs/local", "infra/envs/azure"):
+        assert f"\nOK   terraform validate {env}\n" in static
+        assert f"\nOK   checkov {env} (Passed checks: 37, Failed checks: 0, Skipped checks: 18)\n" in static
+    assert " 0 failures" in static and denied in static and "FAIL" not in static
+    gate = (EVIDENCE / "m6-iac-gate.txt").read_text()
+    assert "\nPlan: 61 to add, 0 to change, 0 to destroy.\n" in gate
+    assert "\nOK   the stand-in plan has the same 61 addresses\n" in gate
+    assert " 0 failures" in gate and denied in gate and "FAIL" not in gate
     total = len(tests_must_fail.MUTATIONS)
-    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m5-mutations.txt").read_text()
+    assert total == 68
+    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m6-mutations.txt").read_text()

@@ -1,0 +1,6 @@
+# Never planned or applied (D1): this file shows what a deployment would need.
+subscription_id    = "00000000-0000-0000-0000-000000000000"
+operator_object_id = "00000000-0000-0000-0000-000000000000"
+operator_ip_ranges = ["203.0.113.10/32"]
+publisher_email    = "you@example.com"
+api_digest         = "sha256:0000000000000000000000000000000000000000000000000000000000000000"

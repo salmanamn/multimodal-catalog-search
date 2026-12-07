@@ -22,7 +22,7 @@ def load(path: Path | None = None) -> dict[str, str]:
 
 def image_ref(name: str, values: dict[str, str] | None = None) -> str:
     """A pinned image reference, <NAME>_IMAGE@<NAME>_DIGEST: QDRANT (docker-compose.yml, ci.yml), PYTHON (Dockerfile),
-    NGINX (gateway/Dockerfile)."""
+    NGINX (gateway/Dockerfile), FLOCI (docker-compose.yml, ci.yml)."""
     values = values or load()
     return f"{values[f'{name}_IMAGE']}@{values[f'{name}_DIGEST']}"
 

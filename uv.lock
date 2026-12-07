@@ -357,6 +357,15 @@ wheels = [
 ]
 
 [[package]]
+name = "lark"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/34/28fff3ab31ccff1fd4f6c7c7b0ceb2b6968d8ea4950663eadcb5720591a0/lark-1.3.1.tar.gz", hash = "sha256:b426a7a6d6d53189d318f2b6236ab5d6429eaf09259f1ca33eb716eed10d2905", size = 382732, upload-time = "2025-10-27T18:25:56.653Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/3d/14ce75ef66813643812f3093ab17e46d3a206942ce7376d31ec2d36229e7/lark-1.3.1-py3-none-any.whl", hash = "sha256:c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12", size = 113151, upload-time = "2025-10-27T18:25:54.882Z" },
+]
+
+[[package]]
 name = "markdown-it-py"
 version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -409,7 +418,7 @@ wheels = [
 
 [[package]]
 name = "multimodal-catalog-search"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "." }
 default-groups = ["dev", "embed"]
 dependencies = [
@@ -425,7 +434,9 @@ dependencies = [
 dev = [
     { name = "httpx2" },
     { name = "pytest" },
+    { name = "python-hcl2" },
     { name = "pyyaml" },
+    { name = "regopy" },
     { name = "ruff" },
 ]
 embed = [
@@ -450,7 +461,9 @@ requires-dist = [
 dev = [
     { name = "httpx2", specifier = ">=2.18,<3" },
     { name = "pytest", specifier = ">=9.2,<10" },
+    { name = "python-hcl2", specifier = ">=8.2,<9" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "regopy", specifier = ">=1.5,<2" },
     { name = "ruff", specifier = ">=0.17,<0.18" },
 ]
 embed = [
@@ -631,6 +644,19 @@ wheels = [
 ]
 
 [[package]]
+name = "python-hcl2"
+version = "8.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lark" },
+    { name = "regex" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b0/c1/f1da88976116f93865429c07758febb8a0e9c66830c3107f5ba6f029253d/python_hcl2-8.2.0.tar.gz", hash = "sha256:88b615c2cea920090e4a8d869d8aa7ccb3658a9bd48e75a4b76fa6685e2ce657", size = 120530, upload-time = "2026-11-09T14:51:21.463Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a3/65/bf71aaef9b8fe677e8a9d8f96f67b4f6989fe59eeeef177288de70513f8a/python_hcl2-8.2.0-py3-none-any.whl", hash = "sha256:00a213df1b33e4d69b607b2f0a6a0a21f2c0df2d69ad6a2cb3d5af468f17a087", size = 102916, upload-time = "2026-11-09T14:51:20.377Z" },
+]
+
+[[package]]
 name = "python-multipart"
 version = "0.0.34"
 source = { registry = "https://pypi.org/simple" }
@@ -686,6 +712,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/47/48709588a352002e08b1ac61b6f178a129f04abb8da892198d0cff402b47/regex-2026.12.2-cp313-cp313-musllinux_1_2_riscv64.whl", hash = "sha256:2e4ae56cd87297b9bb1aa8f6b3191adca8456194e30969488318d258c3e9b113", size = 781374, upload-time = "2026-12-02T21:24:13.586Z" },
     { url = "https://files.pythonhosted.org/packages/fd/4d/26b240ac4ff2ddbde66369d9febf3a8cee30ccccf379370e28c5c6637f6b/regex-2026.12.2-cp313-cp313-musllinux_1_2_s390x.whl", hash = "sha256:1fe6512f71257fe9f3c887147671da5ebe4b50785658b5da8aa292df939c3b6d", size = 869064, upload-time = "2026-12-02T21:24:15.413Z" },
     { url = "https://files.pythonhosted.org/packages/c5/46/487d971de03a91921bb1bc3f66f8497c03ff871dbc32e6beb00fb8db7a4d/regex-2026.12.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:c3943b2ee9733e5e2daceba470c9defcaa4a3a0b444fe7f9f10067850df63966", size = 809058, upload-time = "2026-12-02T21:24:16.951Z" },
+]
+
+[[package]]
+name = "regopy"
+version = "1.5.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/67/c7/966b5a8138bcd93d6a0a5ffd42235bbaeb743a7adb6cfa8d6ac45f433f21/regopy-1.5.2.tar.gz", hash = "sha256:886016ce3064efbfcb5bf0fd8cb737629928be2c8dbd13621edf8ef9e23ca022", size = 4863735, upload-time = "2026-07-06T10:57:33.239Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b2/57/15ed878f93710e2ddf006e9df04f49d2acd1b08fe6ed209d1f2abb1fda48/regopy-1.5.2-cp313-cp313-manylinux_2_34_aarch64.whl", hash = "sha256:1b4b1594e0a0cdad004e6b27eae214d3ccd166cc59874d2c26a5bfe9679ca9c9", size = 7328374, upload-time = "2026-07-06T10:57:13.903Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/fb/a9f6684b702be298c33cd0b4ca11fca7bb5523a9dfd098334d95b09e8810/regopy-1.5.2-cp313-cp313-manylinux_2_34_x86_64.whl", hash = "sha256:213075bee128a6dfc142fe70b2ec76457fb31bc89e6ee6e02ac50ef28b2c6b6e", size = 7771430, upload-time = "2026-07-06T10:57:15.831Z" },
+    { url = "https://files.pythonhosted.org/packages/07/af/edfa59f3776ec6cc56a772322a2bf8f171bf29be5a5d6412ef885c8afb1a/regopy-1.5.2-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:6389be1200a4bbd52a93d7368b43932793ea928887b7b8a66af15ef05c26fa5f", size = 8032988, upload-time = "2026-07-06T10:57:17.417Z" },
+    { url = "https://files.pythonhosted.org/packages/78/76/34ae52497031392aa1accba879b6260e443387371baf8297aa0b4d8a0cd7/regopy-1.5.2-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:420124cf0b34e1ae154eb505b2ed33a83729f44fb26be700a4b447e154235a66", size = 7947698, upload-time = "2026-07-06T10:57:19.039Z" },
 ]
 
 [[package]]

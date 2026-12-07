@@ -232,6 +232,92 @@ MUTATIONS = [
         'echo "$TRIVY_SHA256  $work/$tarball" | sha256sum --check --quiet',
         "true",
     ),
+    # M6 (D42 to D47): the index job's fetcher, the stack's contract with the image, APIM's policy, the IaC gate
+    Mutation(
+        "fetch-any-identity-endpoint",
+        "scripts/fetch_embeddings.py",
+        'IDENTITY_URL = re.compile(r"^http://(localhost|127\\.0\\.0\\.1)(:\\d{1,5})?/[^?#]*$")',
+        'IDENTITY_URL = re.compile(r"^https?://")',
+    ),
+    Mutation(
+        "fetch-any-storage",
+        "scripts/fetch_embeddings.py",
+        "CONTAINER_URL = re.compile(",
+        'CONTAINER_URL = re.compile(r"^https://") or re.compile(',
+    ),
+    Mutation(
+        "fetch-keeps-a-mismatch",
+        "scripts/fetch_embeddings.py",
+        "        if actual != expected:\n            raise FetchError(",
+        "        if False:\n            raise FetchError(",
+    ),
+    Mutation(
+        "fetch-declared-size-unchecked",
+        "scripts/fetch_embeddings.py",
+        "if declared is not None and int(declared) > limit:",
+        "if False:",
+    ),
+    Mutation(
+        "fetch-stream-unbounded",
+        "scripts/fetch_embeddings.py",
+        "                if size > limit:",
+        "                if False:",
+    ),
+    Mutation(
+        "tf-qdrant-url-without-port",
+        "infra/modules/containerapps/main.tf",
+        'qdrant_url = "http://${var.names.qdrant}:80"',
+        'qdrant_url = "http://${var.names.qdrant}"',
+    ),
+    Mutation(
+        "tf-api-reads-with-the-write-key",
+        "infra/modules/containerapps/main.tf",
+        'name        = "QDRANT_API_KEY"\n        secret_name = "qdrant-read-only-api-key"',
+        'name        = "QDRANT_API_KEY"\n        secret_name = "qdrant-api-key"',
+    ),
+    Mutation(
+        "tf-startup-too-short",
+        "infra/modules/containerapps/main.tf",
+        "failure_count_threshold = 30",
+        "failure_count_threshold = 3",
+    ),
+    Mutation(
+        "apim-rate-limit-loosened",
+        "infra/modules/apim/policies/api.xml",
+        'calls="40" renewal-period="2"',
+        'calls="400" renewal-period="2"',
+    ),
+    Mutation(
+        "apim-key-forwarded",
+        "infra/modules/apim/policies/api.xml",
+        '<set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />',
+        "",
+    ),
+    Mutation("apim-body-limit-loosened", "infra/modules/apim/policies/api.xml", "&gt; 2162688)", "&gt; 21626880)"),
+    Mutation(
+        "apim-error-message-drift",
+        "infra/modules/apim/policies/global.xml",
+        "return &quot;Access denied: invalid subscription key.&quot;;",
+        "return &quot;Access denied.&quot;;",
+    ),
+    Mutation(
+        "policy-public-environment-allowed",
+        "infra/policy/containerapps.rego",
+        "\tnot after(rc).internal_load_balancer_enabled == true\n",
+        "\tfalse\n",
+    ),
+    Mutation(
+        "policy-vault-wide-secret-role",
+        "infra/policy/identity.rego",
+        "\tnot regex.match(`/providers/Microsoft\\.KeyVault/vaults/[a-z0-9-]+/secrets/[a-z0-9-]+$`, after(rc).scope)\n",
+        "\tfalse\n",
+    ),
+    Mutation(
+        "iac-must-fail-accepts-survivors",
+        "scripts/iac_must_fail.py",
+        "hit = next((m for m in messages if mutation.expect in m), None)",
+        'hit = messages[0] if messages else "any"',
+    ),
 ]
 
 

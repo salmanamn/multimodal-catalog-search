@@ -29,6 +29,17 @@ def test_compose_and_ci_use_the_versions_env_reference():
     assert ci()["jobs"]["integration"]["services"]["qdrant"]["image"] == ref
 
 
+def test_floci_is_the_same_pinned_image_in_compose_and_ci():
+    """The Terraform gate's emulator (D47): compose's `iac` profile and CI's iac-plan service run one image."""
+    ref = versions.image_ref("FLOCI")
+    assert ref.startswith("floci/floci-az:0.18.0@sha256:")
+    floci = compose()["services"]["floci-az"]
+    assert floci["image"] == ref and floci["profiles"] == ["iac"]
+    assert floci["environment"]["FLOCI_AZ_TLS_ENABLED"] == "true"
+    service = ci()["jobs"]["iac-plan"]["services"]["floci-az"]
+    assert service["image"] == ref and service["env"]["FLOCI_AZ_TLS_ENABLED"] == "true"
+
+
 def test_compose_publishes_on_loopback_only():
     for name, service in compose()["services"].items():
         for port in service.get("ports", []):
@@ -98,6 +109,7 @@ def test_pin_writes_one_digest_into_versions_env_and_its_files(copy):
     assert pin_images.rewrite("QDRANT", digest) == ["versions.env", "docker-compose.yml", ".github/workflows/ci.yml"]
     assert pin_images.rewrite("PYTHON", digest) == ["versions.env", "Dockerfile"]
     assert pin_images.rewrite("NGINX", digest) == ["versions.env", "gateway/Dockerfile"]
+    assert pin_images.rewrite("FLOCI", digest) == ["versions.env", "docker-compose.yml", ".github/workflows/ci.yml"]
     assert pin_images.check() == []
     assert versions.load()["PYTHON_DIGEST"] == digest
     assert pin_images.rewrite("PYTHON", digest) == []
@@ -163,3 +175,4 @@ def test_protect_main_requires_every_ci_job():
     checks = line.removeprefix("CHECKS=(").removesuffix(")").split()
     assert sorted(checks) == sorted(job["name"] for job in ci()["jobs"].values())
     assert "containers" in checks  # M5's fifth required check (D38)
+    assert {"iac-static", "iac-plan"} <= set(checks)  # M6's sixth and seventh (D47)
