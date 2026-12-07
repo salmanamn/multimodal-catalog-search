@@ -116,7 +116,8 @@ gate() {
     echo "# Terraform gate (D47): the whole stack planned against ${FLOCI_IMAGE}, $(date -u +%FT%TZ)"
     echo "# terraform $(terraform version -json | jq -r .terraform_version), conftest $(conftest --version | head -1 | awk '{print $2}')"
     # A fresh plan of everything. Plan only: never applied, here or on Azure (D1).
-    terraform -chdir="$LOCAL" plan -input=false -no-color -out=full.tfplan | grep -E '^Plan:|Error'
+    # Only the summary line: its errors go to stderr (into the log); the policy XML in the plan mentions LastError
+    terraform -chdir="$LOCAL" plan -input=false -no-color -out=full.tfplan | grep -E '^Plan:'
     terraform -chdir="$LOCAL" show -json full.tfplan >"$LOCAL/plan.json"
     echo "resources by type:"
     jq -r '.resource_changes[] | select(.change.actions == ["create"]) | .type' "$LOCAL/plan.json" | sort | uniq -c | sed 's/^/  /'

@@ -1,8 +1,5 @@
-# Terraform gate (D47): the whole stack planned against floci/floci-az:0.18.0, 2026-12-07T19:05:01Z
+# Terraform gate (D47): the whole stack planned against floci/floci-az:0.18.0, 2026-12-07T21:47:55Z
 # terraform 1.17.1, conftest 0.71.1
-                        <when condition="@(context.LastError.Reason == &quot;RateLimitExceeded&quot;)">
-                                switch (context.LastError.Reason) {
-                                switch (context.LastError.Reason) {
 Plan: 61 to add, 0 to change, 0 to destroy.
 resources by type:
         1 azurerm_api_management
