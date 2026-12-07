@@ -1,0 +1,57 @@
+{
+  "about": "The cost model (D49): the meters to price from the Azure Retail Prices API and the stack's sizing. The sizing must equal the Terraform (tests/unit/test_cost.py); the usage figures are assumptions, each named in the estimate.",
+  "currency": "USD",
+  "hours_per_month": 730,
+  "meters": {
+    "apim-standard-v2-unit": {"meter_id": "62c11c73-f7d7-51b9-876c-8a4adf833b66", "region": "uaenorth", "product": "API Management", "sku": "Standard v2", "meter": "Standard v2 Unit", "unit": "1 Hour", "tier": 0},
+    "aca-vcpu-active": {"meter_id": "d2191e5e-2ff2-59e9-817a-6e93627e00a7", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Standard", "meter": "Standard vCPU Active Usage", "unit": "1 Second", "tier": 0},
+    "aca-vcpu-idle": {"meter_id": "015d451d-f862-5f6c-bf22-17bf3e281202", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Standard", "meter": "Standard vCPU Idle Usage", "unit": "1 Second", "tier": 0},
+    "aca-memory-active": {"meter_id": "0a11436e-974f-5df8-a548-f480edae045d", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Standard", "meter": "Standard Memory Active Usage", "unit": "1 GiB Second", "tier": 0},
+    "aca-memory-idle": {"meter_id": "6271680b-671c-5715-8063-629537f93015", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Standard", "meter": "Standard Memory Idle Usage", "unit": "1 GiB Second", "tier": 0},
+    "aca-requests": {"meter_id": "bc8153f0-5887-5d8d-bf3d-239af9fe81d4", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Standard", "meter": "Standard Requests", "unit": "1M", "tier": 0},
+    "aca-environment-management": {"meter_id": "6f0186da-b43a-5c32-a245-184a4e61bb94", "region": "uaenorth", "product": "Azure Container Apps", "sku": "Environment", "meter": "Environment Management Hour", "unit": "1 Hour", "tier": 0},
+    "acr-premium": {"meter_id": "2f8e1105-47d0-4105-a934-b2175c766a71", "region": "uaenorth", "product": "Container Registry", "sku": "Premium", "meter": "Premium Registry Unit", "unit": "1/Day", "tier": 0},
+    "key-vault-operations": {"meter_id": "f552e9fa-cee9-5503-aa18-607d070be0ae", "region": "uaenorth", "product": "Key Vault", "sku": "Standard", "meter": "Operations", "unit": "10K", "tier": 0},
+    "blob-hot-lrs": {"meter_id": "3d4e98c6-c66b-4d72-8f88-b3b95833a03c", "region": "uaenorth", "product": "General Block Blob v2", "sku": "Hot LRS", "meter": "Hot LRS Data Stored", "unit": "1 GB/Month", "tier": 0},
+    "private-endpoint": {"meter_id": "e6ab7238-e433-4fe0-a2b2-2b2564df2cdb", "region": "Global", "product": "Virtual Network Private Link", "sku": "Standard", "meter": "Standard Private Endpoint", "unit": "1 Hour", "tier": 0},
+    "private-endpoint-ingress": {"meter_id": "10caa28b-6479-4852-9eb7-610870cb6417", "region": "Global", "product": "Virtual Network Private Link", "sku": "Standard", "meter": "Standard Data Processed - Ingress", "unit": "1 GB", "tier": 0},
+    "private-endpoint-egress": {"meter_id": "e7f162f6-7cb8-4cea-ad4f-12cdb5dda25b", "region": "Global", "product": "Virtual Network Private Link", "sku": "Standard", "meter": "Standard Data Processed - Egress", "unit": "1 GB", "tier": 0},
+    "private-dns-zone": {"meter_id": "0b608a26-f611-4232-8192-ce81b6b57194", "region": "", "product": "Azure DNS", "sku": "Private", "meter": "Private Zone", "unit": "1", "tier": 0},
+    "log-analytics-ingestion": {"meter_id": "eac1a457-992c-4542-b40b-4b3d18a364c6", "region": "uaenorth", "product": "Log Analytics", "sku": "Analytics Logs", "meter": "Analytics Logs Data Ingestion", "unit": "1 GB", "tier": 5}
+  },
+  "sizing": {
+    "api": {"cpu": 2.0, "memory_gib": 4.0, "min_replicas": 1},
+    "qdrant": {"cpu": 0.5, "memory_gib": 1.0, "min_replicas": 1},
+    "index_job": {"cpu": 1.0, "memory_gib": 2.0},
+    "apim_units": 1,
+    "registries": 1,
+    "private_endpoints": 3,
+    "private_dns_zones": 4
+  },
+  "scenarios": {
+    "evening": {
+      "title": "One lab evening: the stack up for 4 hours, tested, destroyed",
+      "hours": 4,
+      "active_fraction": 0.5,
+      "index_runs": 2,
+      "index_minutes": 10,
+      "requests": 20000,
+      "key_vault_operations": 1000,
+      "embeddings_gb": 0.05,
+      "private_endpoint_gb": 6,
+      "log_gb": 0.2
+    },
+    "month": {
+      "title": "One month always on, at the minimum replicas, light traffic",
+      "hours": 730,
+      "active_fraction": 0.1,
+      "index_runs": 4,
+      "index_minutes": 10,
+      "requests": 1000000,
+      "key_vault_operations": 20000,
+      "embeddings_gb": 0.05,
+      "private_endpoint_gb": 12,
+      "log_gb": 3
+    }
+  }
+}

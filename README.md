@@ -4,9 +4,10 @@ Project 6 of the Cloud AI Architect portfolio: text-to-image, image-to-image and
 product catalog, with CLIP-family embeddings in [Qdrant](https://qdrant.tech/) and a search API shaped for Azure
 Container Apps behind API Management.
 
-**Status: M6 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
-[floci-az](https://floci.io/floci-az/) and never applied (no Azure spend, [D1](docs/decisions.md)).
-Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.md)).
+**Status: done (M1–M7).** Everything runs on the laptop; the Azure side is Terraform proven against
+[floci-az](https://floci.io/floci-az/) and never applied (no Azure spend, [D1](docs/decisions.md)). This README is
+the reference architecture; the story in one page: [docs/case-study.md](docs/case-study.md). Decisions:
+[docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.md)).
 
 | M | What | State |
 |---|---|---|
@@ -16,7 +17,91 @@ Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.
 | M4 | Retrieval quality: eval + holdout, judged queries, model A/B, BM25 hybrid, gates, HNSW/quantization measured | done |
 | M5 | Hardened containers (model baked in, non-root, read-only), the ingest job in two steps, an APIM stand-in | done |
 | M6 | Terraform: Container Apps, ACR, Key Vault, API Management; gated and planned against floci-az, never applied | done |
-| M7 | Reference architecture, cost estimate | |
+| M7 | Reference architecture (this README), cost estimate from Azure's retail prices, case study | done |
+
+## Reference architecture
+
+Search a catalog by words, by a picture, or "more like this item", behind one keyed gateway, with no secret in code,
+config or Terraform state. On Azure (as planned, [D39–D47](docs/decisions.md)):
+
+```mermaid
+flowchart LR
+  client["Client app<br/>subscription key"] -->|HTTPS| apim
+  subgraph vnet["vnet-catalog (spoke, no peering)"]
+    subgraph sa["snet-apim"]
+      apim["apim-catalog<br/>API Management Standard v2<br/>key, 20 req/s, 2 MB, errors"]
+    end
+    subgraph sc["snet-aca: internal environment, mTLS"]
+      api["ca-catalog-api<br/>FastAPI + SigLIP2 in-process<br/>1 to 3 replicas"]
+      qdrant["ca-catalog-qdrant<br/>Qdrant, 1 replica"]
+      job["caj-catalog-index<br/>manual job"]
+    end
+    subgraph sp["snet-pe: private endpoints"]
+      acr["acrcatalog<br/>ACR Premium"]
+      kv["kv-catalog<br/>Key Vault"]
+      st["stcatalog<br/>embeddings file"]
+    end
+  end
+  apim -->|"HTTPS, from snet-apim only"| api
+  api -->|"read-only key"| qdrant
+  job -->|"read-write key"| qdrant
+  job -->|"its identity"| st
+  api -.->|"pull, secret refs"| acr
+  qdrant -.-> kv
+  laptop["Operator laptop<br/>embed with no network,<br/>push image, upload file"] -->|"its address only"| acr
+  laptop --> st
+  vnet -.->|allLogs| law["log-slz-platform<br/>Project 1"]
+```
+
+A query's path: the client calls API Management with a subscription key; APIM checks the key, the rate (20 a
+second per subscription, bursts of 40), the body size and the route, strips the key and forwards over the spoke to
+the API, which only accepts APIM's subnet. The API embeds the query with the model baked into its image, searches
+Qdrant through the alias `catalog` with a read-only key, and answers. Indexing is offline by design: the laptop
+embeds the 5,000 pictures in a container with no network, seals the vectors with a sha256, uploads the file; the
+index job fetches it with its own identity, checks the digest and loads Qdrant.
+
+| Concern | How | Decisions | Proof |
+|---|---|---|---|
+| Retrieval quality | SigLIP2 kept over OpenCLIP by rules fixed before the numbers; text and picture search on the picture vector, similar items on both vectors fused (RRF); gates at tuning − 0.02, holdout reported | [D24–D31](docs/decisions.md) | [eval](docs/evidence/m4-eval.md), [holdout](docs/evidence/m4-holdout.md), [gate](docs/evidence/m4-gate.txt) |
+| Search API | FastAPI, the encoder in-process, strict contracts, uploads checked by magic bytes, size and pixels, errors that never echo input | [D17–D23](docs/decisions.md) | [smoke and latency](docs/evidence/m5-gateway.txt) |
+| Supply chain | model pinned by commit and file hashes; images by digest; OS updates at build; a Trivy gate on fixable HIGH/CRITICAL | [D11](docs/decisions.md), [D32](docs/decisions.md), [D34](docs/decisions.md), [D41](docs/decisions.md) | [model](docs/evidence/m2-model.txt), [scan](docs/evidence/m5-trivy.txt) |
+| Runtime hardening | non-root, read-only root, no capabilities, no pip or uv at run time; the gateway is the only way in | [D33](docs/decisions.md), [D38](docs/decisions.md), [D42](docs/decisions.md) | [containers](docs/evidence/m5-containers.txt) |
+| Gateway | API Management's policy as three files, held to the laptop's nginx stand-in by a parity test; the same contract suite runs against the stand-in | [D37](docs/decisions.md), [D46](docs/decisions.md) | [gateway](docs/evidence/m5-gateway.txt), [parity test](tests/unit/test_apim_parity.py) |
+| Identity and secrets | one user-assigned identity per workload; Key Vault Secrets User per secret (the API reads one: Qdrant's read-only key); Terraform never writes a secret value | [D36](docs/decisions.md), [D43](docs/decisions.md) | [policies](infra/policy) |
+| Network | a spoke of its own; internal environment; private endpoints for the registry, vault and storage, whose public endpoints deny all but the operator | [D40–D42](docs/decisions.md) | [the gate](docs/evidence/m6-iac-gate.txt) |
+| Data and ingest | ABO under CC BY 4.0, checksummed; embedding offline and sealed; the index job checks the digest twice | [D2–D4](docs/decisions.md), [D35](docs/decisions.md), [D44](docs/decisions.md) | [ingest](docs/evidence/m5-ingest-index.txt) |
+| Infrastructure as code | Terraform planned against floci-az; Checkov, Conftest on the plan, and every rule broken on purpose | [D39](docs/decisions.md), [D47](docs/decisions.md) | [static](docs/evidence/m6-iac-static.txt), [gate](docs/evidence/m6-iac-gate.txt) |
+| Tests that must fail | 76 mutations of the code, the policies and the docs, each turning the unit tests red | [D22](docs/decisions.md), [D50](docs/decisions.md) | [mutations](docs/evidence/m7-mutations.txt) |
+| Cost | list prices from Azure's Retail Prices API, two scenarios, no deployment | [D49](docs/decisions.md) | [estimate](docs/evidence/m7-cost.md) |
+
+### Cost
+
+From the Retail Prices API (UAE North, USD, list prices, no free grants; [D49](docs/decisions.md),
+[the estimate](docs/evidence/m7-cost.md)):
+
+| Scenario | Total |
+|---|--:|
+| One lab evening: up 4 hours, tested, destroyed | 9.15 USD |
+| One month always on at the minimum replicas, light traffic | 859.15 USD |
+
+API Management Standard v2 is 81 % of the month: the gateway is the price of a private backend (Basic v2 and
+Consumption can't reach one). Next come the two always-on replicas (the API holds the 1.5 GB model, so it never
+scales to zero) and ACR Premium (the tier with private endpoints). For a demo, Standard v2's cost is the reason to
+deploy an evening at a time; for production it buys the SLA, VNet integration and the policies this design leans on.
+
+### Limits (what is not proven)
+
+- **Never deployed** ([D1](docs/decisions.md)). The Terraform is validated, scanned and planned against an
+  emulator; Container Apps, Key Vault references, the identity endpoint and APIM's policy expressions have not met
+  Azure. The gateway contract suite (`pytest -m gateway`) has run against the stand-in only.
+- **Qdrant keeps its index on the replica's own disk** ([D45](docs/decisions.md)): a restart empties it until the
+  index job runs. Production would use a managed Qdrant or a node with a disk.
+- **"Similar" is graded partly on its own answer** ([D27](docs/decisions.md)): the eval defines similar items by
+  their names, and `hybrid` searches the name vector too. If users mean "looks alike", re-judge.
+- **Name-to-picture search sits just under its gate on the holdout** (recall@10 0.8175 against 0.8325, about two
+  standard errors at n = 400): a 0.02 margin is narrow for that sample; not tuned against ([D28](docs/decisions.md)).
+- The API image is 4.87 GB (the model is baked in) and carries 47 HIGH findings without a fix
+  ([D34](docs/decisions.md)); embedding runs on a laptop CPU at about 4 pictures a second.
 
 ## Run it (M1–M4)
 

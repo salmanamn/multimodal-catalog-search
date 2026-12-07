@@ -1,0 +1,172 @@
+{
+  "currency": "USD",
+  "prices": {
+    "aca-environment-management": {
+      "effective_start": "2026-11-01T00:00:00Z",
+      "meter": "Environment Management Hour",
+      "meter_id": "6f0186da-b43a-5c32-a245-184a4e61bb94",
+      "price": 0.1,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Environment",
+      "tier": 0,
+      "unit": "1 Hour"
+    },
+    "aca-memory-active": {
+      "effective_start": "2022-06-01T00:00:00Z",
+      "meter": "Standard Memory Active Usage",
+      "meter_id": "0a11436e-974f-5df8-a548-f480edae045d",
+      "price": 3e-06,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 GiB Second"
+    },
+    "aca-memory-idle": {
+      "effective_start": "2022-06-01T00:00:00Z",
+      "meter": "Standard Memory Idle Usage",
+      "meter_id": "6271680b-671c-5715-8063-629537f93015",
+      "price": 3e-06,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 GiB Second"
+    },
+    "aca-requests": {
+      "effective_start": "2022-06-01T00:00:00Z",
+      "meter": "Standard Requests",
+      "meter_id": "bc8153f0-5887-5d8d-bf3d-239af9fe81d4",
+      "price": 0.4,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1M"
+    },
+    "aca-vcpu-active": {
+      "effective_start": "2022-06-01T00:00:00Z",
+      "meter": "Standard vCPU Active Usage",
+      "meter_id": "d2191e5e-2ff2-59e9-817a-6e93627e00a7",
+      "price": 2.4e-05,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 Second"
+    },
+    "aca-vcpu-idle": {
+      "effective_start": "2022-06-01T00:00:00Z",
+      "meter": "Standard vCPU Idle Usage",
+      "meter_id": "015d451d-f862-5f6c-bf22-17bf3e281202",
+      "price": 3e-06,
+      "product": "Azure Container Apps",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 Second"
+    },
+    "acr-premium": {
+      "effective_start": "2018-01-01T00:00:00Z",
+      "meter": "Premium Registry Unit",
+      "meter_id": "2f8e1105-47d0-4105-a934-b2175c766a71",
+      "price": 1.6666,
+      "product": "Container Registry",
+      "region": "uaenorth",
+      "sku": "Premium",
+      "tier": 0,
+      "unit": "1/Day"
+    },
+    "apim-standard-v2-unit": {
+      "effective_start": "2024-03-01T00:00:00Z",
+      "meter": "Standard v2 Unit",
+      "meter_id": "62c11c73-f7d7-51b9-876c-8a4adf833b66",
+      "price": 0.9589,
+      "product": "API Management",
+      "region": "uaenorth",
+      "sku": "Standard v2",
+      "tier": 0,
+      "unit": "1 Hour"
+    },
+    "blob-hot-lrs": {
+      "effective_start": "2019-01-07T00:00:00Z",
+      "meter": "Hot LRS Data Stored",
+      "meter_id": "3d4e98c6-c66b-4d72-8f88-b3b95833a03c",
+      "price": 0.020275,
+      "product": "General Block Blob v2",
+      "region": "uaenorth",
+      "sku": "Hot LRS",
+      "tier": 0,
+      "unit": "1 GB/Month"
+    },
+    "key-vault-operations": {
+      "effective_start": "2019-01-07T00:00:00Z",
+      "meter": "Operations",
+      "meter_id": "f552e9fa-cee9-5503-aa18-607d070be0ae",
+      "price": 0.0396,
+      "product": "Key Vault",
+      "region": "uaenorth",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "10K"
+    },
+    "log-analytics-ingestion": {
+      "effective_start": "2019-01-01T00:00:00Z",
+      "meter": "Analytics Logs Data Ingestion",
+      "meter_id": "eac1a457-992c-4542-b40b-4b3d18a364c6",
+      "price": 3.29,
+      "product": "Log Analytics",
+      "region": "uaenorth",
+      "sku": "Analytics Logs",
+      "tier": 5,
+      "unit": "1 GB"
+    },
+    "private-dns-zone": {
+      "effective_start": "2019-12-01T00:00:00Z",
+      "meter": "Private Zone",
+      "meter_id": "0b608a26-f611-4232-8192-ce81b6b57194",
+      "price": 0.5,
+      "product": "Azure DNS",
+      "region": "",
+      "sku": "Private",
+      "tier": 0,
+      "unit": "1"
+    },
+    "private-endpoint": {
+      "effective_start": "2020-02-01T00:00:00Z",
+      "meter": "Standard Private Endpoint",
+      "meter_id": "e6ab7238-e433-4fe0-a2b2-2b2564df2cdb",
+      "price": 0.01,
+      "product": "Virtual Network Private Link",
+      "region": "Global",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 Hour"
+    },
+    "private-endpoint-egress": {
+      "effective_start": "2021-11-01T00:00:00Z",
+      "meter": "Standard Data Processed - Egress",
+      "meter_id": "e7f162f6-7cb8-4cea-ad4f-12cdb5dda25b",
+      "price": 0.01,
+      "product": "Virtual Network Private Link",
+      "region": "Global",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 GB"
+    },
+    "private-endpoint-ingress": {
+      "effective_start": "2021-11-01T00:00:00Z",
+      "meter": "Standard Data Processed - Ingress",
+      "meter_id": "10caa28b-6479-4852-9eb7-610870cb6417",
+      "price": 0.01,
+      "product": "Virtual Network Private Link",
+      "region": "Global",
+      "sku": "Standard",
+      "tier": 0,
+      "unit": "1 GB"
+    }
+  },
+  "retrieved": "2026-12-07",
+  "source": "https://prices.azure.com/api/retail/prices"
+}

@@ -324,6 +324,23 @@ MUTATIONS = [
         "hit = next((m for m in messages if mutation.expect in m), None)",
         'hit = messages[0] if messages else "any"',
     ),
+    # M7 (D48 to D50): the cost estimate and the docs
+    Mutation("cost-free-log-tier", "cost/model.json", '"unit": "1 GB", "tier": 5}', '"unit": "1 GB", "tier": 0}'),
+    Mutation("cost-registry-by-the-hour", "src/catalog/cost.py", "math.ceil(hours / 24)", "hours / 24"),
+    Mutation(
+        "cost-excluded-line-counted", "src/catalog/cost.py", "        if key in EXCLUDED:\n", "        if False:\n"
+    ),
+    Mutation(
+        "cost-any-region",
+        "src/catalog/cost.py",
+        '        and item.get("armRegionName") == spec["region"]\n',
+        "",
+    ),
+    Mutation("snapshot-follows-any-page", "scripts/cost_estimate.py", 'if not url.startswith(API + "?"):', "if False:"),
+    Mutation("readme-dead-link", "README.md", "(docs/case-study.md)", "(docs/case-studies.md)"),
+    Mutation(
+        "readme-diagram-unknown-name", "README.md", 'qdrant["ca-catalog-qdrant<br/>', 'qdrant["ca-catalog-vectors<br/>'
+    ),
 ]
 
 

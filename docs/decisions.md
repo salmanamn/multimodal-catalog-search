@@ -557,3 +557,47 @@
   range), APIM's policy
   (rate, key forwarded, body limit, a message changed), two weakened Rego rules, and `iac_must_fail` counting a
   survivor as denied. Version 0.6.0; dev dependencies python-hcl2 and regopy for these tests.
+
+## D48 — The README is the reference architecture, its links and names checked by tests
+- The README opens with the architecture as built in M6: one Mermaid diagram of the Azure side, a query's path in
+  one paragraph, a table of concerns (quality, API, supply chain, hardening, gateway, identity, network, data, IaC,
+  tests, cost) each with its decisions and its evidence, the cost summary, and the limits — what is not proven.
+  The run instructions follow it. Project 7's README set this shape.
+- `docs/case-study.md` tells the same project in one page for a reader who won't open the code: the problem, what
+  was built, three decisions, the results with their evidence, the cost, what I would change. It is the template
+  for the other projects' case studies (portfolio packaging).
+- `tests/unit/test_docs.py` keeps both honest: every relative link points at a file that exists, every decision
+  cited exists, every Azure name in the diagram is a name the Terraform uses, and the cost figures quoted are the
+  ones the estimate computes from the committed snapshot. The diagram's syntax is checked by GitHub rendering it on
+  the pull request (no Mermaid parser runs in CI).
+
+## D49 — The cost estimate: Azure's retail prices for the planned stack, two scenarios, nothing deployed
+- `cost/model.json` names the 15 meters the stack would use by their Retail Prices API meter id, with region,
+  product, SKU, meter name, unit and price tier; the stack's sizing (equal to the Terraform: a unit test compares
+  the apps' CPU, memory and minimum replicas, the job's containers, the APIM SKU, the registry SKU, the private
+  endpoints and DNS zones); and two scenarios with their usage assumptions: a 4-hour lab evening (half of it
+  active) and a month always on at the minimum replicas (10 % active, a million requests).
+- `scripts/cost_estimate.py snapshot` asks the public, unauthenticated API (prices.azure.com: no Azure account, no
+  spend) for each meter by id and keeps the single Consumption item that matches the model, refusing none or two;
+  `cost/prices.json` is committed with its date. `estimate` only reads files, so the unit tests and CI recompute
+  it; evidence `m7-cost.md`.
+- Rules: list prices in USD; no free grants subtracted (Container Apps' monthly grant and Log Analytics' first 5 GB
+  belong to the subscription and the billing account, which Projects 1 and 2 already use); a registry is billed by
+  the started day and a private DNS zone by the month, so an evening pays one day and one month of each.
+- Left out, and shown: Container Apps' new "Environment Management Hour" meter (2026-11-01). The billing page reads
+  as charging plan management only for Dedicated profiles, environment private endpoints or planned maintenance,
+  none of which this environment has; the line is priced beside the total in case it applies. Not priced: the
+  environment's managed load balancer and outbound address, internet egress, Defender, Sentinel on the extra logs.
+- Result: about 9 USD an evening, about 860 USD a month, 81 % of it API Management Standard v2 — the cheapest tier
+  that reaches a private backend (D46).
+
+## D50 — Close: what is proven, what is not, and the open notes
+- Proven on the laptop and in CI: the data, the model pin, the eval and its gates, the API and its contracts, the
+  hardened containers and their scan, the gateway contract against the stand-in, the Terraform's validation, scan,
+  plan and policy gate, the cost arithmetic. 76 mutations (69 from M3–M6, 7 new: the cost selection, tiers, days,
+  exclusions, the snapshot's host, a dead link, a diagram name) each turn the unit tests red.
+- Not proven, by D1: anything on Azure. The open notes go to the README's limits and the case study: Qdrant on the
+  replica's disk (D45; production: a managed Qdrant or a disk), `similar` = hybrid graded on names (D27), the
+  narrow holdout margin on name-to-picture search (D28), the APIM acceptance run (`pytest -m gateway`, D46).
+- Version 0.7.0. Nothing to retire: no Azure resource exists. Project 1's shared bootstrap gained nothing for this
+  project, so the portfolio's retirement order is unchanged.

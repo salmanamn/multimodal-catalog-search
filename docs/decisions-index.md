@@ -4,7 +4,7 @@ Generated from the headings of [decisions.md](decisions.md) by `scripts/decision
 hand. `tests/unit/test_decisions.py` fails when this file and the headings disagree, or when a number is
 missing or used twice.
 
-47 decisions (D1–D47): 0 updated by a later one, 0 with a status of
+50 decisions (D1–D50): 0 updated by a later one, 0 with a status of
 their own (open questions, workarounds); the rest accepted as written.
 
 | # | Decision | Status |
@@ -56,3 +56,6 @@ their own (open questions, workarounds); the rest accepted as written.
 | [D45](decisions.md#d45--qdrant-on-container-apps-one-replica-the-replicas-own-disk-rebuilt-by-the-index-job) | Qdrant on Container Apps: one replica, the replica's own disk, rebuilt by the index job | accepted |
 | [D46](decisions.md#d46--api-management-standard-v2-the-gateway-contract-as-policy-files-held-to-the-stand-in-by-a-test) | API Management Standard v2: the gateway contract as policy files, held to the stand-in by a test | accepted |
 | [D47](decisions.md#d47--the-iac-gate-checkov-conftest-on-the-plan-every-rule-broken-on-purpose-two-more-required-checks) | The IaC gate: Checkov, Conftest on the plan, every rule broken on purpose; two more required checks | accepted |
+| [D48](decisions.md#d48--the-readme-is-the-reference-architecture-its-links-and-names-checked-by-tests) | The README is the reference architecture, its links and names checked by tests | accepted |
+| [D49](decisions.md#d49--the-cost-estimate-azures-retail-prices-for-the-planned-stack-two-scenarios-nothing-deployed) | The cost estimate: Azure's retail prices for the planned stack, two scenarios, nothing deployed | accepted |
+| [D50](decisions.md#d50--close-what-is-proven-what-is-not-and-the-open-notes) | Close: what is proven, what is not, and the open notes | accepted |
