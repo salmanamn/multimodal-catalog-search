@@ -147,6 +147,91 @@ MUTATIONS = [
         '"hybrid-bm25": ("image", "title"),',
     ),
     Mutation("latency-gate-ignored", "scripts/api_smoke.py", "checks.append((p95 <= budget,", "checks.append((True,"),
+    # M5 (D32 to D38): the image, compose's hardening and topology, the ingest hand-off, the gateway's policies, the
+    # checks that report on all of it
+    Mutation("image-runs-as-root", "Dockerfile", "USER 10001:10001", "USER root"),
+    Mutation("image-keeps-pip", "Dockerfile", "python -m pip uninstall --yes --quiet pip", "true"),
+    Mutation(
+        "model-unchecked-in-build",
+        "Dockerfile",
+        'RUN ["python", "scripts/fetch_model.py", "--offline"]',
+        'RUN ["true"]',
+    ),
+    Mutation(
+        "writable-root-filesystem",
+        "docker-compose.yml",
+        "x-hardened: &hardened\n  read_only: true",
+        "x-hardened: &hardened\n  read_only: false",
+    ),
+    Mutation(
+        "api-holds-the-write-key",
+        "docker-compose.yml",
+        "QDRANT_URL: http://qdrant:6333\n      QDRANT_API_KEY: ${QDRANT_READ_ONLY_API_KEY:?",
+        "QDRANT_URL: http://qdrant:6333\n      QDRANT_API_KEY: ${QDRANT_API_KEY:?",
+    ),
+    Mutation("embedder-has-a-network", "docker-compose.yml", "    network_mode: none\n", ""),
+    Mutation(
+        "backend-routes-out", "docker-compose.yml", "  backend:\n    internal: true", "  backend:\n    internal: false"
+    ),
+    Mutation("embeddings-digest-unchecked", "src/catalog/vectors.py", "if actual != expected:", "if False:"),
+    Mutation(
+        "embed-reuses-a-changed-file",
+        "scripts/embed_catalog.py",
+        "return recorded == vectors.sha256_of(path)",
+        "return True",
+    ),
+    Mutation(
+        "seed-replaces-a-real-index",
+        "scripts/seed_fake.py",
+        'if current is not None and not current.startswith(f"catalog-{FAKE_MODEL}-"):',
+        "if False:",
+    ),
+    Mutation(
+        "gateway-key-ignores-case",
+        "gateway/templates/gateway.conf.template",
+        '"~^${GATEWAY_KEY_PRIMARY}$" "lab";',
+        '"${GATEWAY_KEY_PRIMARY}" "lab";',
+    ),
+    Mutation(
+        "gateway-forwards-the-key",
+        "gateway/templates/gateway.conf.template",
+        'proxy_set_header Ocp-Apim-Subscription-Key "";',
+        "# (key forwarded)",
+    ),
+    Mutation(
+        "gateway-without-rate-limit",
+        "gateway/templates/gateway.conf.template",
+        "limit_req zone=per_subscription burst=40 nodelay;",
+        "# (no limit)",
+    ),
+    Mutation(
+        "gateway-routes-everything",
+        "gateway/templates/gateway.conf.template",
+        'if ($operation = "") {',
+        'if ($operation = "none") {',
+    ),
+    Mutation(
+        "gateway-short-keys", "gateway/05-check-keys.sh", 'if [ "${#2}" -lt 32 ]; then', 'if [ "${#2}" -lt 1 ]; then'
+    ),
+    Mutation(
+        "gateway-equal-keys",
+        "gateway/05-check-keys.sh",
+        'if [ "$GATEWAY_KEY_PRIMARY" = "$GATEWAY_KEY_SECONDARY" ]; then',
+        "if false; then",
+    ),
+    Mutation("check-accepts-root", "scripts/container_check.py", 'return name not in ("", "0", "root")', "return True"),
+    Mutation(
+        "scan-gate-ignores-fixes",
+        "scripts/scan_images.py",
+        '(f for f in found if f["fixed"] and f["severity"] in GATED)',
+        "(f for f in found if False)",
+    ),
+    Mutation(
+        "trivy-unchecked",
+        "scripts/install-trivy.sh",
+        'echo "$TRIVY_SHA256  $work/$tarball" | sha256sum --check --quiet',
+        "true",
+    ),
 ]
 
 

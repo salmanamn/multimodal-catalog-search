@@ -1,6 +1,7 @@
 """Smoke test of the running search API (M3, M4) on the laptop: the real model over the real index.
 
 uv run python scripts/api_smoke.py [--url http://127.0.0.1:8000] [--gate] [--evidence FILE]
+uv run --env-file .env python scripts/api_smoke.py --gateway [--gate] [--evidence FILE]
 
 Checks behaviour, not ranking quality (scripts/eval_search.py measures that): readiness, the shape and order of
 results, the profile's default scoring (D27) and hybrid-bm25 answering, filters, a catalog picture finding its own
@@ -8,10 +9,16 @@ item against pictures (in the first 5, score at least 0.99), similar items leavi
 (404, 413, 415, 422 without echoing input). Then latency with the default scoring: 20 text, 10 picture and 20
 similar queries, p50 and p95; with --gate, each p95 must stay within versions.env LATENCY_P95_* (D30). Item names in
 the report have `@` replaced, so the evidence stays clean (D7).
+
+--gateway (M5, D37): through the gateway stand-in (GATEWAY_URL, default http://127.0.0.1:8080) with the
+subscription key GATEWAY_KEY_PRIMARY; the API's /healthz and /readyz aren't routed there, so the first two checks
+become the gateway's status endpoint answering and /readyz not being reachable. The rest is the same, latency
+included: what a client of the containers sees.
 """
 
 import argparse
 import io
+import os
 import statistics
 import sys
 import time
@@ -38,6 +45,8 @@ QUERIES = [
     "coffee beans",
 ]
 PROBE = "<b>not-echoed-marker</b>"
+STATUS = "/status-0123456789abcdef"  # the gateway's (and APIM's) own health endpoint
+KEY_HEADER = "Ocp-Apim-Subscription-Key"
 
 
 def clean(text: str) -> str:
@@ -53,18 +62,32 @@ def percentile(values: list[float], fraction: float) -> float:
     return ordered[min(len(ordered) - 1, round(fraction * (len(ordered) - 1)))]
 
 
-def run(client: httpx2.Client, items: list[abo.Item]) -> tuple[list[tuple[bool, str]], list[str]]:
-    checks: list[tuple[bool, str]] = []
+def health_checks(client: httpx2.Client, items: list[abo.Item], gateway: bool) -> list[tuple[bool, str]]:
+    """The API's /healthz and /readyz; through the gateway, its status endpoint and /readyz kept inside."""
+    if gateway:
+        status = client.get(STATUS)
+        ready = client.get("/readyz")
+        return [
+            (status.status_code == 200, f"GET {STATUS} (the gateway): {status.status_code}"),
+            (ready.status_code == 404, f"GET /readyz through the gateway: {ready.status_code} (not routed)"),
+        ]
+    health = client.get("/healthz")
+    ready = client.get("/readyz")
+    body = ready.json()
+    return [
+        (health.status_code == 200, f"GET /healthz: {health.status_code}"),
+        (ready.status_code == 200 and body.get("points") == len(items), f"GET /readyz: {ready.status_code} {body}"),
+    ]
+
+
+def run(
+    client: httpx2.Client, items: list[abo.Item], gateway: bool = False
+) -> tuple[list[tuple[bool, str]], list[str]]:
+    checks: list[tuple[bool, str]] = health_checks(client, items, gateway)
     notes: list[str] = []
 
     def check(ok: bool, text: str) -> None:
         checks.append((bool(ok), text))
-
-    health = client.get("/healthz")
-    check(health.status_code == 200, f"GET /healthz: {health.status_code}")
-    ready = client.get("/readyz")
-    body = ready.json()
-    check(ready.status_code == 200 and body.get("points") == len(items), f"GET /readyz: {ready.status_code} {body}")
 
     chosen = profile.load()
     response = client.post("/v1/search/text", json={"query": "grey fabric sofa", "limit": 5})
@@ -182,22 +205,32 @@ def latency_gates(timings: dict[str, list[float]], budgets: dict[str, str]) -> l
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--url", default="http://127.0.0.1:8000")
+    parser.add_argument("--url", help="default http://127.0.0.1:8000, with --gateway GATEWAY_URL or :8080")
+    parser.add_argument("--gateway", action="store_true", help="through the gateway stand-in with GATEWAY_KEY_PRIMARY")
     parser.add_argument("--gate", action="store_true", help="fail if a p95 exceeds versions.env LATENCY_P95_* (D30)")
     parser.add_argument("--evidence", type=Path, help="write the report to this file too")
     args = parser.parse_args()
     items = abo.read_slice(SLICE)
+    headers = {}
+    if args.gateway:
+        key = os.environ.get("GATEWAY_KEY_PRIMARY", "")
+        if len(key) < 32:
+            print("FAIL GATEWAY_KEY_PRIMARY is missing or short: run with --env-file .env")
+            return 1
+        headers[KEY_HEADER] = key
+        args.url = args.url or os.environ.get("GATEWAY_URL", "http://127.0.0.1:8080")
+    args.url = args.url or "http://127.0.0.1:8000"
     timing_lines = ["latency: skipped (a check failed)"]
     try:
-        with httpx2.Client(base_url=args.url, timeout=60) as client:
-            checks, notes = run(client, items)
+        with httpx2.Client(base_url=args.url, timeout=60, headers=headers) as client:
+            checks, notes = run(client, items, gateway=args.gateway)
             if all(ok for ok, _ in checks):
                 timings = latency(client, items)
                 timing_lines = latency_lines(timings)
                 if args.gate:
                     checks += latency_gates(timings, versions.load())
     except httpx2.TransportError as error:
-        print(f"FAIL cannot reach the API at {args.url}: {type(error).__name__} (is uvicorn running?)")
+        print(f"FAIL cannot reach {args.url}: {type(error).__name__} (is the API, or the lab, running?)")
         return 1
     failed = sum(not ok for ok, _ in checks)
     lines = ["# Search API smoke (scripts/api_smoke.py)"]

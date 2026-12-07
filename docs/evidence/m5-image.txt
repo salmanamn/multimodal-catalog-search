@@ -1,0 +1,16 @@
+# API image (scripts/build_image.py)
+tags: catalog-api:0.5.0, catalog-api:local
+id: sha256:4a56053ab8f61d9da4e90f579e9572fb64c62659c0cb2c26c326f72126eec4ca
+size: 4.87 GB
+base: python:3.13.18-slim-trixie(at)sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+user: 10001:10001
+command: uvicorn --factory catalog.api.app:create_app_from_env --host 0.0.0.0 --port 8000 --no-server-header --timeout-graceful-shutdown 10
+offline: HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1
+model: siglip2-b16-256 at fb14461786ff5cd7b18210817522546f28c7143a (1.54 GB in 5 files, checked against the manifest during the build)
+revision label: c85e018a02ee1f5b8183b04d436b2859347d6510-dirty
+largest layers:
+  1.54 GB  COPY . /app/data/models/timm--ViT-B-16-SigLIP2-256/fb14461786ff5cd7b18210817522546f28c7143
+  1.36 GB  COPY /app/.venv /app/.venv # buildkit
+  0.09 GB  # debian.sh --arch 'amd64' out/ 'trixie' '(at)1795392000'
+  0.04 GB  RUN /bin/sh -c set -eux; savedAptMark="$(apt-mark showmanual)"; apt-get update; apt-get in
+IMAGE BUILT: catalog-api:0.5.0

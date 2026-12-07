@@ -4,7 +4,7 @@ Generated from the headings of [decisions.md](decisions.md) by `scripts/decision
 hand. `tests/unit/test_decisions.py` fails when this file and the headings disagree, or when a number is
 missing or used twice.
 
-31 decisions (D1–D31): 0 updated by a later one, 0 with a status of
+38 decisions (D1–D38): 0 updated by a later one, 0 with a status of
 their own (open questions, workarounds); the rest accepted as written.
 
 | # | Decision | Status |
@@ -40,3 +40,10 @@ their own (open questions, workarounds); the rest accepted as written.
 | [D29](decisions.md#d29--hnsw-and-quantization-measured-on-throwaway-copies-the-served-collection-keeps-the-defaults) | HNSW and quantization: measured on throwaway copies, the served collection keeps the defaults | accepted |
 | [D30](decisions.md#d30--latency-gates-on-the-laptop-cpu) | Latency gates on the laptop CPU | accepted |
 | [D31](decisions.md#d31--the-evals-code-is-tested-and-broken-on-purpose-the-eval-itself-runs-on-the-laptop) | The eval's code is tested and broken on purpose; the eval itself runs on the laptop | accepted |
+| [D32](decisions.md#d32--one-image-for-the-api-and-the-ingest-job-the-model-baked-in-every-base-pinned-by-digest) | One image for the API and the ingest job, the model baked in, every base pinned by digest | accepted |
+| [D33](decisions.md#d33--containers-run-hardened-and-a-script-checks-the-running-ones) | Containers run hardened, and a script checks the running ones | accepted |
+| [D34](decisions.md#d34--images-are-scanned-the-gate-is-a-fixable-high-or-critical-finding) | Images are scanned; the gate is a fixable HIGH or CRITICAL finding | accepted |
+| [D35](decisions.md#d35--the-ingest-job-embed-and-index-as-two-steps-in-two-containers-handing-over-a-file-with-its-digest) | The ingest job: embed and index as two steps in two containers, handing over a file with its digest | accepted |
+| [D36](decisions.md#d36--two-qdrant-keys-the-api-reads-with-a-read-only-key) | Two Qdrant keys: the API reads with a read-only key | accepted |
+| [D37](decisions.md#d37--the-gateway-stand-in-nginx-with-api-managements-policies-and-a-contract-both-must-pass) | The gateway stand-in: nginx with API Management's policies, and a contract both must pass | accepted |
+| [D38](decisions.md#d38--topology-the-gateway-is-the-only-way-in-a-fifth-required-check-runs-the-lab) | Topology: the gateway is the only way in; a fifth required check runs the lab | accepted |

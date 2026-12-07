@@ -36,12 +36,12 @@ jobs:
         run: uv run --no-sync ruff format --check --diff .
       - name: ruff check
         run: uv run --no-sync ruff check --output-format=github .
-      - name: Qdrant pinned the same in versions.env, compose and this file (D6)
-        run: uv run --no-sync python scripts/pin_qdrant.py --check
+      - name: Base images pinned the same in versions.env, compose, the Dockerfiles and this file (D6, D32)
+        run: uv run --no-sync python scripts/pin_images.py --check
       - name: Decisions index is generated from the headings (D8)
         run: uv run --no-sync python scripts/decisions_index.py --check
       - name: Shell scripts
-        run: uvx --from shellcheck-py==0.11.0.1 shellcheck scripts/*.sh
+        run: uvx --from shellcheck-py==0.11.0.1 shellcheck scripts/*.sh gateway/*.sh
       - name: Workflows (with shellcheck on every run block)
         run: uvx --from actionlint-py==1.7.12.25 --with shellcheck-py==0.11.0.1 actionlint
 
@@ -84,11 +84,13 @@ jobs:
       # A key for this throwaway service container only; not a secret (D9). Same literal as below: a service's env
       # can't read the env context.
       QDRANT_API_KEY: ci-only-key-for-the-throwaway-service-container
+      QDRANT_READ_ONLY_API_KEY: ci-only-read-only-key-for-the-throwaway-container
     services:
       qdrant:
         image: qdrant/qdrant:v1.20.3-unprivileged@sha256:0a1e0b01002a7d5d4f5f4d8a6e04ab2df7ae42f796ff1483e2dfc4b8c2aa0dc3
         env:
           QDRANT__SERVICE__API_KEY: ci-only-key-for-the-throwaway-service-container
+          QDRANT__SERVICE__READ_ONLY_API_KEY: ci-only-read-only-key-for-the-throwaway-container
           QDRANT__TELEMETRY_DISABLED: "true"
         ports:
           - 6333:6333
@@ -108,7 +110,46 @@ jobs:
           done
           echo "Qdrant not ready after 60 s"
           exit 1
-      - name: Integration tests against the pinned Qdrant (smoke, indexing and the API with the fake encoder)
+      - name: Integration tests against the pinned Qdrant (smoke, indexing, both keys, the API with the fake encoder)
         run: uv run --no-sync pytest -m integration
       - name: Smoke report (same checks, readable)
         run: uv run --no-sync python scripts/smoke_qdrant.py
+
+  containers:
+    name: containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The lab as docker-compose.yml runs it, with the CI image (no torch, no model, ENCODER=fake, D32). Keys for
+      # this throwaway stack only, not secrets (D9); compose reads them from the environment instead of .env.
+      API_IMAGE: catalog-api:ci
+      QDRANT_API_KEY: ci-only-key-for-the-throwaway-service-container
+      QDRANT_READ_ONLY_API_KEY: ci-only-read-only-key-for-the-throwaway-container
+      GATEWAY_KEY_PRIMARY: ci-only-primary-subscription-key-for-the-throwaway-gateway
+      GATEWAY_KEY_SECONDARY: ci-only-secondary-subscription-key-for-the-throwaway-gateway
+      GATEWAY_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install "uv==${UV_VERSION}"
+      - name: Sync (dev only, D12)
+        run: uv sync --locked --no-group embed
+      - name: Build the CI image (same Dockerfile, base, user and command as the laptop's; target api-ci)
+        run: docker build --target api-ci --tag "$API_IMAGE" .
+      - name: Start Qdrant, the API and the gateway, hardened, and wait until healthy (D33)
+        run: docker compose up --detach --build --wait --wait-timeout 180
+      - name: Index fake vectors for the slice (CI has no model, D15)
+        run: uv run --no-sync python scripts/seed_fake.py
+      - name: The containers as Docker runs them (users, read-only, capabilities, limits, networks, probes)
+        run: uv run --no-sync python scripts/container_check.py
+      - name: The gateway contract (the same tests M6's API Management must pass, D37)
+        run: uv run --no-sync pytest -m gateway
+      - name: Install Trivy (checked against versions.env TRIVY_SHA256)
+        run: ./scripts/install-trivy.sh
+      - name: Scan both images (no HIGH or CRITICAL finding with a fix, D34)
+        run: uv run --no-sync python scripts/scan_images.py "$API_IMAGE" catalog-gateway:local
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color --tail 80

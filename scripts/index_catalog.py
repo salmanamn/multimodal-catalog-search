@@ -3,8 +3,10 @@
 uv run --env-file .env python scripts/index_catalog.py                     create or update, then verify
 uv run --env-file .env python scripts/index_catalog.py --evidence FILE     also write the summary to FILE
 
-Reads data/embeddings/<INDEX_MODEL>.npz (scripts/embed_catalog.py) and dataset/slice.csv, and refuses a file made
-from another model, revision or slice. Running it again upserts the same point ids: the count stays the same.
+Reads data/embeddings/<INDEX_MODEL>.npz (scripts/embed_catalog.py) and dataset/slice.csv, and refuses a file
+without its .sha256 or with another digest (D35), or made from another model, revision or slice. Running it again
+upserts the same point ids: the count stays the same. In the lab it also runs as the ingest job's second step, the
+`ingest-index` service (docker-compose.yml, D35).
 """
 
 import argparse
@@ -29,10 +31,13 @@ def stale(meta: dict, pinned: manifest.Manifest, slice_sha256: str) -> list[str]
     return [f"{k} is {meta.get(k)!r}, expected {v!r}" for k, v in wanted.items() if meta.get(k) != v]
 
 
-def summary(name: str, alias: str, run: dict, checks: list[tuple[bool, str]], status: str, meta: dict) -> str:
+def summary(
+    name: str, alias: str, run: dict, checks: list[tuple[bool, str]], status: str, meta: dict, file: str = ""
+) -> str:
     lines = [
         "# Index (scripts/index_catalog.py)",
         f"embeddings: {meta['model']} at {meta['revision']}, slice sha256 {meta['slice_sha256']}",
+        *([f"file: {file} (matches its .sha256)"] if file else []),
         f"collection: {name} ({run['collection']}); named vectors image + title, cosine, in RAM",
         f"points before: {run['before']}, upserted: {run['upserted']}, after: {run['after']}",
         f"alias: {alias} -> {name} ({run['alias']})"
@@ -58,7 +63,11 @@ def main() -> int:
     if not source.is_file():
         print(f"FAIL {source.relative_to(versions.ROOT)} is missing: run scripts/embed_catalog.py")
         return 1
-    embeddings = vectors.load(source)
+    try:
+        embeddings, digest = vectors.load_checked(source)
+    except ValueError as error:
+        print(f"FAIL {error}")
+        return 1
     problems = stale(embeddings.meta, pinned, embed_catalog.slice_sha256())
     if problems:
         print("FAIL the embeddings file is stale: " + "; ".join(problems) + " (run scripts/embed_catalog.py)")
@@ -74,7 +83,7 @@ def main() -> int:
     run = index.index(client, name, None if args.no_alias else alias, items, embeddings)
     status = index.wait_green(client, name)
     checks = index.verify(client, name, name if args.no_alias else alias, items, embeddings)
-    text = summary(name, alias, run, checks, status, embeddings.meta)
+    text = summary(name, alias, run, checks, status, embeddings.meta, f"{source.name} sha256 {digest}")
     print(text, end="")
     if args.evidence:
         args.evidence.write_text(text, encoding="utf-8")

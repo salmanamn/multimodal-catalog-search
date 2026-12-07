@@ -1,0 +1,12 @@
+# The build context is an allowlist (D32): only what the image needs. The model comes in through its own named
+# context (scripts/build_image.py), never through this one, and data/, .env and .git never reach the builder.
+*
+!pyproject.toml
+!uv.lock
+!versions.env
+!src/
+!scripts/
+!models/
+!dataset/
+**/__pycache__
+**/*.pyc

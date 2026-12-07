@@ -1,0 +1,9 @@
+# Embeddings compared (scripts/compare_embeddings.py)
+reference: siglip2-b16-256.npz; candidate: siglip2-b16-256.npz; rows match at cosine >= 0.9999
+OK   item ids: 5000 rows, same order
+OK   model: siglip2-b16-256
+OK   revision: fb14461786ff5cd7b18210817522546f28c7143a
+OK   slice_sha256: 64280f2ca9b4f90e075445674ca8041fd5439fcc27dfc927bc7c6e7661adb745
+OK   image: smallest row cosine 1.000000, largest difference 0.00e+00
+OK   title: smallest row cosine 1.000000, largest difference 0.00e+00
+EMBEDDINGS MATCH: 6/6
