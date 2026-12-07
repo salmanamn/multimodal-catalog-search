@@ -339,6 +339,8 @@
   published ports, health; inside, the uid, nothing writable but `/tmp`, no route to the internet, Qdrant reachable
   only where it should be, no package installer. The ingest services are started once with a sleep for this.
   Evidence `m5-containers.txt`; CI runs the same script.
+- The API's healthcheck: timeout 10 s, start period 300 s (checking and loading the model in the container takes
+  more than 120 s; M5's first run).
 
 ## D34 — Images are scanned; the gate is a fixable HIGH or CRITICAL finding
 - Trivy (`versions.env TRIVY_VERSION` 0.76.2) scans with `--scanners vuln`; `scripts/scan_images.py` reports every
@@ -349,6 +351,9 @@
   `api-ci` image and the gateway. The laptop scans the full `api` image (torch, the model) and the gateway:
   `m5-trivy.txt`. A finding that appears later (a new advisory for a pinned base) turns the gate red on the next
   run: re-pin the base (`pin_images.py`) or upgrade the package, then build again.
+- OS security updates are applied at build (`apt-get upgrade`, `apk upgrade`): the official images lagged the
+  distributions' fixes (first scan: 7 and 10 fixable HIGH), so an image now depends on its build date; the scan gate
+  checks every build. Trivy's limit is 60 minutes (the 4.9 GB image took ≈ 17).
 
 ## D35 — The ingest job: embed and index as two steps in two containers, handing over a file with its digest
 - Both steps run the image of D32 with another command: `ingest-embed` (`scripts/embed_catalog.py`) and
