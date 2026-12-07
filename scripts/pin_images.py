@@ -1,8 +1,8 @@
 """Pin the base images by digest (D6, D32): pull each versions.env <NAME>_IMAGE, read the digest Docker resolved,
 and write it into versions.env and every file that uses the image, in one go. Replaces M1's pin_qdrant.py.
 
-uv run python scripts/pin_images.py                   pull all three, then write the digests the registry served
-uv run python scripts/pin_images.py --only PYTHON     one image (QDRANT, PYTHON or NGINX)
+uv run python scripts/pin_images.py                   pull all four, then write the digests the registry served
+uv run python scripts/pin_images.py --only PYTHON     one image (QDRANT, PYTHON, NGINX or FLOCI)
 uv run python scripts/pin_images.py --check           exit 1 unless every file carries versions.env's reference
 
 The digest is the image index (all platforms), the value Docker Hub shows for the tag; pulling `<image>@<digest>`
@@ -24,6 +24,7 @@ IMAGES = {
     "QDRANT": [ROOT / "docker-compose.yml", ROOT / ".github" / "workflows" / "ci.yml"],
     "PYTHON": [ROOT / "Dockerfile"],
     "NGINX": [ROOT / "gateway" / "Dockerfile"],
+    "FLOCI": [ROOT / "docker-compose.yml", ROOT / ".github" / "workflows" / "ci.yml"],
 }
 
 

@@ -4,7 +4,7 @@ Project 6 of the Cloud AI Architect portfolio: text-to-image, image-to-image and
 product catalog, with CLIP-family embeddings in [Qdrant](https://qdrant.tech/) and a search API shaped for Azure
 Container Apps behind API Management.
 
-**Status: M5 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
+**Status: M6 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
 [floci-az](https://floci.io/floci-az/) and never applied (no Azure spend, [D1](docs/decisions.md)).
 Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.md)).
 
@@ -15,7 +15,7 @@ Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.
 | M3 | Search API (FastAPI): text, picture upload, similar items, keyword filters; checked uploads; tests-must-fail | done |
 | M4 | Retrieval quality: eval + holdout, judged queries, model A/B, BM25 hybrid, gates, HNSW/quantization measured | done |
 | M5 | Hardened containers (model baked in, non-root, read-only), the ingest job in two steps, an APIM stand-in | done |
-| M6 | Terraform: Container Apps, ACR, Key Vault, API Management; gated and planned against floci-az | |
+| M6 | Terraform: Container Apps, ACR, Key Vault, API Management; gated and planned against floci-az, never applied | done |
 | M7 | Reference architecture, cost estimate | |
 
 ## Run it (M1–M4)
@@ -79,6 +79,32 @@ Evidence: [image](docs/evidence/m5-image.txt), [containers](docs/evidence/m5-con
 fake encoder. The model (1.5 GB) is downloaded once into `data/models/` and checked file by file against
 [models/siglip2-b16-256.manifest](models/siglip2-b16-256.manifest).
 
+## Azure as code (M6)
+
+The same containers as Container Apps behind API Management, in Terraform ([D39–D47](docs/decisions.md)): planned
+against floci-az and gated, **never applied** (no Azure spend, [D1](docs/decisions.md)).
+
+```bash
+docker compose --profile iac up -d floci-az && ./scripts/iac.sh wait-floci && ./scripts/trust-floci-cert.sh
+./scripts/iac.sh static && ./scripts/iac.sh gate
+```
+
+| Piece | What | Holds |
+|---|---|---|
+| `vnet-catalog-*` | a spoke of its own: `snet-aca`, `snet-apim`, `snet-pe` (/27 each), no peering | private DNS zones |
+| `cae-catalog-*` | Container Apps environment, internal, mTLS, logs via Azure Monitor | `ca-catalog-api`, `ca-catalog-qdrant`, `caj-catalog-index` |
+| `ca-catalog-api` | the M5 image by digest, 1–3 replicas, reachable from APIM's subnet only | Qdrant's read-only key (vault reference) |
+| `ca-catalog-qdrant` | one replica, the replica's disk, environment-only; rebuilt by the index job | both keys |
+| `caj-catalog-index` | manual job: fetch the sealed file from blob storage, then `index_catalog.py` | the read-write key |
+| `apim-catalog-*` | API Management Standard v2, outbound VNet integration, [three policy files](infra/modules/apim/policies) | the subscription keys |
+| ACR, Key Vault, storage | private endpoints; public endpoints deny all but the operator's address | images, the two keys, the file |
+
+One user-assigned identity per workload, roles at the narrowest scope (a single secret, a single container);
+diagnostics into Project 1's `log-slz-platform`. The gate: Checkov per env, Conftest rules on the plan, and 47
+mutations of the plan that each rule must deny ([infra/policy](infra/policy), `scripts/iac_must_fail.py`); APIM's
+policy is held to the nginx stand-in by [a parity test](tests/unit/test_apim_parity.py). Evidence:
+[static checks](docs/evidence/m6-iac-static.txt), [the gate](docs/evidence/m6-iac-gate.txt).
+
 ## API
 
 | Route | What |
@@ -94,7 +120,7 @@ BM25 over the item names, Qdrant 1.20); left out, the default chosen by the eval
 
 Errors are `{"error": ..., "fields": [...]}` and never repeat what was sent ([D18](docs/decisions.md)). The OpenAPI
 document is at `/openapi.json` (inside the lab only). Authentication belongs to API Management in front of it: the
-gateway stand-in now, APIM in M6, both held to [tests/gateway](tests/gateway/test_gateway_contract.py)
+gateway stand-in on the laptop, APIM's policy files in M6, both held to [tests/gateway](tests/gateway/test_gateway_contract.py)
 ([D37](docs/decisions.md)): a key in `Ocp-Apim-Subscription-Key`, the three routes above only, 20 requests a second
 per subscription, gateway errors as `{"statusCode": ..., "message": ...}`.
 

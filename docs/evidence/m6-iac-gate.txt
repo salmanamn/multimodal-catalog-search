@@ -1,0 +1,82 @@
+# Terraform gate (D47): the whole stack planned against floci/floci-az:0.18.0, 2026-12-07T22:02:32Z
+# terraform 1.17.1, conftest 0.71.1
+Plan: 61 to add, 0 to change, 0 to destroy.
+resources by type:
+        1 azurerm_api_management
+        1 azurerm_api_management_api
+        3 azurerm_api_management_api_operation
+        1 azurerm_api_management_api_operation_policy
+        1 azurerm_api_management_api_policy
+        1 azurerm_api_management_policy
+        1 azurerm_api_management_product
+        1 azurerm_api_management_product_api
+        1 azurerm_api_management_subscription
+        2 azurerm_container_app
+        1 azurerm_container_app_environment
+        1 azurerm_container_app_job
+        1 azurerm_container_registry
+        1 azurerm_key_vault
+        5 azurerm_monitor_diagnostic_setting
+        3 azurerm_network_security_group
+        1 azurerm_private_dns_a_record
+        4 azurerm_private_dns_zone
+        4 azurerm_private_dns_zone_virtual_network_link
+        3 azurerm_private_endpoint
+        1 azurerm_resource_group
+       11 azurerm_role_assignment
+        1 azurerm_storage_account
+        1 azurerm_storage_container
+        3 azurerm_subnet
+        3 azurerm_subnet_network_security_group_association
+        3 azurerm_user_assigned_identity
+        1 azurerm_virtual_network
+OK   the stand-in plan has the same 61 addresses
+44 tests, 44 passed, 0 warnings, 0 failures, 0 exceptions
+OK   environment-public: denied: module.stack.module.containerapps.azurerm_container_app_environment.this: the environment must be internal (D42)
+OK   environment-workspace-key: denied: module.stack.module.containerapps.azurerm_container_app_environment.this: logs go through azure-monitor and a diagnostic setting, not the workspace's shared key (D42)
+OK   environment-no-mtls: denied: module.stack.module.containerapps.azurerm_container_app_environment.this: mTLS between the apps (D42)
+OK   azure-files-with-a-key: denied: module.stack.module.containerapps.azurerm_container_app_environment_storage.files: no Azure Files storage in the environment (D44)
+OK   api-image-by-tag: denied: module.stack.module.containerapps.azurerm_container_app.api: container api must use an image from the registry by digest, not acrcatalog000000.azurecr.io/catalog-api:0.6.0 (D41)
+OK   qdrant-from-docker-hub: denied: module.stack.module.containerapps.azurerm_container_app.qdrant: container qdrant must use an image from the registry by digest, not docker.io/qdrant/qdrant(at)sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd (D41)
+OK   init-container-unpinned: denied: module.stack.module.containerapps.azurerm_container_app_job.index: container fetch-embeddings must use an image from the registry by digest, not acrcatalog000000.azurecr.io/catalog-api:latest (D41)
+OK   image-from-another-registry: denied: module.stack.module.containerapps.azurerm_container_app.api: container api pulls from a registry the workload has no identity for (D43)
+OK   system-identity: denied: module.stack.module.containerapps.azurerm_container_app.api: a user-assigned identity only (D43)
+OK   registry-password: denied: module.stack.module.containerapps.azurerm_container_app_job.index: the registry is reached with the identity, never a password_secret_name (D43)
+OK   secret-in-configuration: denied: module.stack.module.containerapps.azurerm_container_app.api: secret qdrant-read-only-api-key has a value in the configuration; reference the vault (D43)
+OK   secret-from-another-vault: denied: module.stack.module.containerapps.azurerm_container_app.qdrant: secret qdrant-api-key must be a reference to the stack's vault (D43)
+OK   key-in-plain-env: denied: module.stack.module.containerapps.azurerm_container_app.api: QDRANT_API_KEY is set in plain text; use a secret reference (D43)
+OK   api-open-to-the-vnet: denied: module.stack.module.containerapps.azurerm_container_app.api: a VNet-facing app allows APIM's subnet 10.62.0.32/27 only, not 10.62.0.0/24 (D42)
+OK   api-without-restriction: denied: module.stack.module.containerapps.azurerm_container_app.api: a VNet-facing app allows APIM's subnet 10.62.0.32/27 only, not  (D42)
+OK   api-over-http: denied: module.stack.module.containerapps.azurerm_container_app.api: a VNet-facing app takes HTTPS only (D42)
+OK   qdrant-on-the-vnet: denied: module.stack.module.containerapps.azurerm_container_app.qdrant: Qdrant is reachable from inside the environment only (D45)
+OK   qdrant-two-replicas: denied: module.stack.module.containerapps.azurerm_container_app.qdrant: Qdrant runs exactly one replica (D45)
+OK   api-scales-to-zero: denied: module.stack.module.containerapps.azurerm_container_app.api: the API keeps at least one replica (D42)
+OK   registry-admin-user: denied: module.stack.module.registry.azurerm_container_registry.this: no admin user (D41)
+OK   registry-open: denied: module.stack.module.registry.azurerm_container_registry.this: 0.0.0.0/0 is wider than an operator's /24 (D41)
+OK   registry-without-endpoint: denied: module.stack.module.registry.azurerm_container_registry.this: no private endpoint in its module (D41)
+OK   vault-access-policies: denied: module.stack.module.keyvault.azurerm_key_vault.this: Azure RBAC, no access policies (D43)
+OK   vault-trusted-services: denied: module.stack.module.keyvault.azurerm_key_vault.this: no trusted-services bypass (D43)
+OK   secret-value-in-state: denied: module.stack.module.keyvault.azurerm_key_vault_secret.qdrant: secret values are written by the operator, never by Terraform (D43)
+OK   storage-shared-key: denied: module.stack.module.storage.azurerm_storage_account.this: no shared key (D44)
+OK   storage-anonymous-blobs: denied: module.stack.module.storage.azurerm_storage_account.this: no anonymous blobs (D44)
+OK   contributor-on-the-group: denied: module.stack.azurerm_role_assignment.workload["api-acrpull"]: role Contributor is not on the stack's list (D43)
+OK   api-reads-the-whole-vault: denied: module.stack.azurerm_role_assignment.workload["api-read-only-key"]: Key Vault Secrets User at one secret's scope (D43)
+OK   index-writes-embeddings: denied: module.stack.azurerm_role_assignment.workload["index-embeddings-read"]: a workload identity never writes (Storage Blob Data Contributor, D43)
+OK   shared-identity: denied: one identity per workload: api, qdrant, index (found 2, D43)
+OK   apim-subnet-undelegated: denied: module.stack.module.network.azurerm_subnet.apim: delegated to Microsoft.Web/serverFarms only (D40)
+OK   subnet-without-nsg: denied: every subnet has a network security group (D40)
+OK   peered: denied: module.stack.module.network.azurerm_virtual_network_peering.to_hub: the spoke is not peered (D40)
+OK   endpoint-subnet-open: denied: module.stack.module.network.azurerm_network_security_group.pe: the endpoint subnet denies all other inbound traffic (D40)
+OK   apim-developer-tier: denied: module.stack.module.apim.azurerm_api_management.this: Standard v2 (D46)
+OK   apim-without-vnet: denied: module.stack.module.apim.azurerm_api_management.this: outbound VNet integration (virtual_network_type External, D46)
+OK   api-over-plain-http: denied: module.stack.module.apim.azurerm_api_management_api.search: HTTPS only (D46)
+OK   api-without-key: denied: module.stack.module.apim.azurerm_api_management_api.search: a subscription key (D46)
+OK   operation-added: denied: the API's operations are GET /items/{item_id}/similar, POST /search/image, POST /search/text, not GET /healthz, GET /items/{item_id}/similar, POST /search/image, POST /search/text (D37, D46)
+OK   no-rate-limit: denied: module.stack.module.apim.azurerm_api_management_api_policy.search: the policy lacks <rate-limit-by-key (D46)
+OK   key-forwarded: denied: module.stack.module.apim.azurerm_api_management_api_policy.search: the policy lacks Ocp-Apim-Subscription-Key. exists-action=.delete (D46)
+OK   errors-not-in-contract-shape: denied: module.stack.module.apim.azurerm_api_management_policy.global: the policy lacks <on-error> (D46)
+OK   subscription-tracing: denied: module.stack.module.apim.azurerm_api_management_subscription.lab: no tracing (it would show requests and keys, D46)
+OK   self-service-subscriptions: denied: module.stack.module.apim.azurerm_api_management_product.catalog: subscriptions need approval (D46)
+OK   apim-without-diagnostics: denied: module.stack.module.apim.azurerm_api_management.this: no diagnostic setting in its module (D47)
+OK   diagnostics-elsewhere: denied: module.stack.module.containerapps.azurerm_monitor_diagnostic_setting.environment: diagnostics go to log-slz-platform (D47)
+47/47 mutations denied

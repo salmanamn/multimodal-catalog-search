@@ -1,6 +1,6 @@
 [project]
 name = "multimodal-catalog-search"
-version = "0.5.0"
+version = "0.6.0"
 description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -18,6 +18,8 @@ dev = [
     "ruff>=0.17,<0.18",
     "pyyaml>=6.0,<7", # tests read docker-compose.yml and ci.yml
     "httpx2>=2.18,<3", # Starlette's TestClient and scripts/api_smoke.py (Starlette 1.x prefers httpx2 to httpx)
+    "python-hcl2>=8.2,<9", # the Terraform contract tests read infra/ (D47)
+    "regopy>=1.5,<2",      # evaluates infra/policy on the stand-in plan in unit tests, without Conftest (D47)
 ]
 # The real encoder (D10, D12): laptop only. CI syncs with --no-group embed and runs the fake encoder.
 embed = [
@@ -81,7 +83,7 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 known-first-party = ["catalog"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S108", "S603", "S607"] # asserts; fixed test keys; /tmp paths read from config; sh
+"tests/**" = ["S101", "S105", "S106", "S108", "S314", "S603", "S607"] # asserts; fixed test keys; /tmp paths read from config; the repo's own XML; sh
 "scripts/decisions_index.py" = ["RUF001"] # the en dash in "D1–D9" is intended (file copied from Project 7)
 "scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker, git, trivy with fixed arguments
 "src/catalog/manifest.py" = ["S310", "S324"] # urlopen on an https-checked base; sha1 = git's blob id, not security

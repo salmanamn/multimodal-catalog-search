@@ -1,5 +1,5 @@
 # The local lab (D6, D33). M1: Qdrant; M5: the search API and the gateway stand-in in hardened containers, and the
-# ingest job as two one-shot services (profile `ingest`); floci-az joins in M6.
+# ingest job as two one-shot services (profile `ingest`); M6: floci-az for the Terraform gate (profile `iac`).
 # Images: Qdrant = versions.env QDRANT_IMAGE@QDRANT_DIGEST (scripts/pin_images.py; a unit test compares); the API
 # image is built by scripts/build_image.py (never pulled); the gateway is built from gateway/ by `docker compose`.
 #
@@ -102,6 +102,20 @@ services:
     healthcheck:
       disable: true
     depends_on: [qdrant]
+
+  # The Azure emulator the Terraform stack is planned against (D47, profile `iac`): plan only, nothing is created.
+  # Same port as the other projects' floci-az: run one at a time. azurerm talks HTTPS only (trust-floci-cert.sh).
+  floci-az:
+    image: floci/floci-az:0.18.0@sha256:2fd1b14fb921e5039c81cb4faa1ae6d8c2cb4610c32ac1defc5f3cee8a394cfe
+    container_name: catalog-floci-az
+    profiles: [iac]
+    environment:
+      FLOCI_AZ_TLS_ENABLED: "true"
+    ports:
+      - "127.0.0.1:4577:4577"
+    volumes:
+      - ./data/floci:/app/data
+    networks: [lab]
 
 networks:
   edge: {}

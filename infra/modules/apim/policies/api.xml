@@ -1,0 +1,70 @@
+<!--
+  The search API's policy (D46): what the nginx stand-in does (gateway/templates/gateway.conf.template, D37).
+  APIM itself routes only the three operations (OperationNotFound -> 404) and checks the subscription key in
+  Ocp-Apim-Subscription-Key (exact match, primary or secondary) before this runs.
+    - a key sent in the query string is refused (it would end up in logs); the header is never sent to the backend
+    - 40 calls per 2 s per subscription: v2's token bucket refills 20 a second and holds 40, nginx's 20 r/s burst 40
+    - bodies up to 2 MB + 64 KB by Content-Length (2162688 bytes), else 413
+    - a request id to the backend and on every response; no Server header; nosniff
+-->
+<policies>
+    <inbound>
+        <base />
+        <choose>
+            <when condition="@(context.Request.Url.Query.ContainsKey(&quot;subscription-key&quot;))">
+                <return-response>
+                    <set-status code="400" reason="Bad Request" />
+                    <set-header name="Content-Type" exists-action="override">
+                        <value>application/json</value>
+                    </set-header>
+                    <set-header name="X-Request-Id" exists-action="override">
+                        <value>@(context.RequestId.ToString("N"))</value>
+                    </set-header>
+                    <set-header name="X-Content-Type-Options" exists-action="override">
+                        <value>nosniff</value>
+                    </set-header>
+                    <set-body>{"statusCode":400,"message":"Bad request."}</set-body>
+                </return-response>
+            </when>
+        </choose>
+        <rate-limit-by-key calls="40" renewal-period="2" counter-key="@(context.Subscription.Id)" retry-after-variable-name="retryAfter" />
+        <choose>
+            <when condition="@(long.Parse(context.Request.Headers.GetValueOrDefault(&quot;Content-Length&quot;, &quot;0&quot;)) &gt; 2162688)">
+                <return-response>
+                    <set-status code="413" reason="Payload Too Large" />
+                    <set-header name="Content-Type" exists-action="override">
+                        <value>application/json</value>
+                    </set-header>
+                    <set-header name="X-Request-Id" exists-action="override">
+                        <value>@(context.RequestId.ToString("N"))</value>
+                    </set-header>
+                    <set-header name="X-Content-Type-Options" exists-action="override">
+                        <value>nosniff</value>
+                    </set-header>
+                    <set-body>{"statusCode":413,"message":"Request entity too large."}</set-body>
+                </return-response>
+            </when>
+        </choose>
+        <set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />
+        <set-header name="X-Request-Id" exists-action="override">
+            <value>@(context.RequestId.ToString("N"))</value>
+        </set-header>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+        <set-header name="Server" exists-action="delete" />
+        <set-header name="X-Powered-By" exists-action="delete" />
+        <set-header name="X-Request-Id" exists-action="override">
+            <value>@(context.RequestId.ToString("N"))</value>
+        </set-header>
+        <set-header name="X-Content-Type-Options" exists-action="override">
+            <value>nosniff</value>
+        </set-header>
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>

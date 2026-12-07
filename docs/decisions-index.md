@@ -4,7 +4,7 @@ Generated from the headings of [decisions.md](decisions.md) by `scripts/decision
 hand. `tests/unit/test_decisions.py` fails when this file and the headings disagree, or when a number is
 missing or used twice.
 
-38 decisions (D1–D38): 0 updated by a later one, 0 with a status of
+47 decisions (D1–D47): 0 updated by a later one, 0 with a status of
 their own (open questions, workarounds); the rest accepted as written.
 
 | # | Decision | Status |
@@ -47,3 +47,12 @@ their own (open questions, workarounds); the rest accepted as written.
 | [D36](decisions.md#d36--two-qdrant-keys-the-api-reads-with-a-read-only-key) | Two Qdrant keys: the API reads with a read-only key | accepted |
 | [D37](decisions.md#d37--the-gateway-stand-in-nginx-with-api-managements-policies-and-a-contract-both-must-pass) | The gateway stand-in: nginx with API Management's policies, and a contract both must pass | accepted |
 | [D38](decisions.md#d38--topology-the-gateway-is-the-only-way-in-a-fifth-required-check-runs-the-lab) | Topology: the gateway is the only way in; a fifth required check runs the lab | accepted |
+| [D39](decisions.md#d39--terraform-one-stack-module-planned-against-floci-az-never-applied) | Terraform: one stack module, planned against floci-az, never applied | accepted |
+| [D40](decisions.md#d40--network-a-spoke-of-its-own-three-27-subnets-no-peering) | Network: a spoke of its own, three /27 subnets, no peering | accepted |
+| [D41](decisions.md#d41--the-registry-and-the-data-services-private-endpoints-the-operators-address-only-images-by-digest) | The registry and the data services: private endpoints, the operator's address only, images by digest | accepted |
+| [D42](decisions.md#d42--container-apps-an-internal-environment-the-api-reachable-from-apims-subnet-only) | Container Apps: an internal environment, the API reachable from APIM's subnet only | accepted |
+| [D43](decisions.md#d43--one-identity-per-workload-roles-at-the-narrowest-scope-secrets-only-as-key-vault-references) | One identity per workload, roles at the narrowest scope, secrets only as Key Vault references | accepted |
+| [D44](decisions.md#d44--the-ingest-job-on-azure-the-index-step-only-reading-a-sealed-file-from-blob-storage) | The ingest job on Azure: the index step only, reading a sealed file from blob storage | accepted |
+| [D45](decisions.md#d45--qdrant-on-container-apps-one-replica-the-replicas-own-disk-rebuilt-by-the-index-job) | Qdrant on Container Apps: one replica, the replica's own disk, rebuilt by the index job | accepted |
+| [D46](decisions.md#d46--api-management-standard-v2-the-gateway-contract-as-policy-files-held-to-the-stand-in-by-a-test) | API Management Standard v2: the gateway contract as policy files, held to the stand-in by a test | accepted |
+| [D47](decisions.md#d47--the-iac-gate-checkov-conftest-on-the-plan-every-rule-broken-on-purpose-two-more-required-checks) | The IaC gate: Checkov, Conftest on the plan, every rule broken on purpose; two more required checks | accepted |

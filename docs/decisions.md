@@ -339,6 +339,8 @@
   published ports, health; inside, the uid, nothing writable but `/tmp`, no route to the internet, Qdrant reachable
   only where it should be, no package installer. The ingest services are started once with a sleep for this.
   Evidence `m5-containers.txt`; CI runs the same script.
+- The API's healthcheck: timeout 10 s, start period 300 s (checking and loading the model in the container takes
+  more than 120 s; M5's first run).
 
 ## D34 — Images are scanned; the gate is a fixable HIGH or CRITICAL finding
 - Trivy (`versions.env TRIVY_VERSION` 0.76.2) scans with `--scanners vuln`; `scripts/scan_images.py` reports every
@@ -349,6 +351,9 @@
   `api-ci` image and the gateway. The laptop scans the full `api` image (torch, the model) and the gateway:
   `m5-trivy.txt`. A finding that appears later (a new advisory for a pinned base) turns the gate red on the next
   run: re-pin the base (`pin_images.py`) or upgrade the package, then build again.
+- OS security updates are applied at build (`apt-get upgrade`, `apk upgrade`): the official images lagged the
+  distributions' fixes (first scan: 7 and 10 fixable HIGH), so an image now depends on its build date; the scan gate
+  checks every build. Trivy's limit is 60 minutes (the 4.9 GB image took ≈ 17).
 
 ## D35 — The ingest job: embed and index as two steps in two containers, handing over a file with its digest
 - Both steps run the image of D32 with another command: `ingest-embed` (`scripts/embed_catalog.py`) and
@@ -410,3 +415,145 @@
   the digest unchecked or a changed file reused, seeding over a real index, the key compared ignoring case or
   forwarded, no rate limit, every route forwarded, short or equal keys, a root user accepted by the check, the scan
   gate ignoring fixes, Trivy installed unchecked.
+
+## D39 — Terraform: one stack module, planned against floci-az, never applied
+- `infra/modules/` holds one module per concern (`network`, `private_endpoint`, `registry`, `keyvault`, `storage`,
+  `containerapps`, `apim`) and `stack`, the composition root both envs call. `infra/envs/local` points azurerm at
+  floci-az and is only ever planned (the gate, D47). `infra/envs/azure` is the same stack configured for real Azure
+  and is validated and scanned only: it has no backend, no state key and no tfvars, and nothing plans it against
+  Azure — no federated credentials or Project 1 bootstrap change either (D1). A deployment would add those, as
+  Projects 3 to 7 did.
+- Versions: floci-az **0.18.0** (2026-11-30; 0.17.0 and 0.18.0 added Key Vault references in Container Apps,
+  stored role assignments and APIM product policies), pinned by digest through `pin_images.py --only FLOCI` in
+  `docker-compose.yml` (profile `iac`) and CI; azurerm `~> 4.81` (4.81.0 is the last 4.x; 5.x is out but floci-az's
+  support for it is unproven, and Projects 1 to 7 use 4.x); Terraform 1.17.1, Checkov 3.4.3 and Conftest 0.71.1 —
+  Project 7's versions, already on the laptop.
+- Names are known at plan time: a six-character suffix from `sha1(subscription/env)` for the globally unique ones
+  (`acrcatalog<suffix>`, `kv-catalog-<suffix>`, `stcatalog<suffix>`, `apim-catalog-<suffix>`). Region `uaenorth`
+  (Standard v2 and workload-profile environments are offered there).
+
+## D40 — Network: a spoke of its own, three /27 subnets, no peering
+- `vnet-catalog-<env>` 10.62.0.0/24: `snet-aca` (delegated to `Microsoft.App/environments`, the documented /27
+  minimum for a workload-profiles environment), `snet-apim` (delegated to `Microsoft.Web/serverFarms`, Standard v2's
+  outbound integration, with the NSG it requires and its Key Vault outbound rule), `snet-pe` (private endpoints,
+  network policies on: inbound 443 from `snet-aca` only, everything else denied). Default outbound access off.
+- Not peered with Project 1's hub: nothing there is needed, and APIM reaches the backend over this VNet. Private DNS
+  zones for the registry, the vault and blob storage are linked to the spoke; the environment's own zone (D42)
+  lives in its module.
+- The environment's subnet keeps the default NSG rules: who may call the API is enforced by its ingress restriction
+  (D42). Tighter NSG rules for a workload-profiles environment need a real environment to test.
+
+## D41 — The registry and the data services: private endpoints, the operator's address only, images by digest
+- ACR Premium (the tier with private endpoints), Project 7's module: no admin user, no anonymous pull, dedicated data
+  endpoints, untagged manifests kept 7 days, a private endpoint, and a public endpoint that denies everything but the
+  operator's addresses — from which the laptop pushes `catalog-api` (`docker push`, AcrPush) and copies Qdrant with
+  `az acr import` by digest (the same digest as `versions.env`, which the envs read). The vault (D43) and the
+  embeddings account (D44) follow the same pattern. Operator ranges: IPv4 only, /24 to /30 or one address as /32
+  (a storage firewall refuses /31 and takes a single address without its /32); found by PR #6's review.
+- Every container in every app and job uses `<registry>.azurecr.io/<repository>@sha256:<digest>`, the registry its
+  identity pulls from; a tag, another registry or the all-zero placeholder is refused by the gate. Docker Content
+  Trust and quarantine are skipped in Checkov with this reason: only the operator pushes, by digest, images built and
+  scanned on the laptop (D34).
+
+## D42 — Container Apps: an internal environment, the API reachable from APIM's subnet only
+- Workload-profiles environment (Consumption profile) in `snet-aca`, **internal** (no public address),
+  **mTLS** between apps, logs through `azure-monitor` plus a diagnostic setting into `log-slz-platform`: the
+  `log-analytics` destination makes azurerm read the workspace's shared key (listKeys, Project 2's SLZ-003). Its
+  default domain resolves through a private zone named after it (`*` → the environment's internal address), linked
+  to the spoke, so APIM finds the API.
+- `ca-catalog-api`: the M5 image (model baked in), 2 vCPU / 4 Gi (M5 measured 2.0 of 3 GB), one to three replicas on
+  a concurrency rule (10), never zero (loading the model takes minutes). Startup probe on `/healthz` for up to
+  60 + 30 × 10 s (the image allows 300 s, D33), readiness on `/readyz` (points behind the alias), liveness on
+  `/healthz`. Ingress on the VNet (`external_enabled`), HTTPS only, **allowed from APIM's subnet only**
+  (`ip_security_restriction`): anything else in the VNet can't call it around the gateway.
+- `QDRANT_URL` is `http://ca-catalog-qdrant:80`: inside the environment an app answers on its ingress port, and
+  qdrant-client adds 6333 to a URL without a port (checked in the client; a unit test keeps it).
+- What doesn't carry over from compose (D33): Container Apps has no read-only root filesystem, capability or
+  no-new-privileges settings. The image's own hardening still holds (uid 10001, no pip or uv, offline settings).
+
+## D43 — One identity per workload, roles at the narrowest scope, secrets only as Key Vault references
+- Three user-assigned identities, `id-catalog-api`, `-qdrant`, `-index`; no system-assigned identity, no registry
+  password. Each pulls with AcrPull on the registry. **Key Vault Secrets User is granted per secret**: the API reads
+  only `qdrant-read-only-api-key` (D36), Qdrant both keys, the index job only `qdrant-api-key`; the index job also
+  gets Storage Blob Data Reader on the `embeddings` container only. Workload identities never get a write role.
+- The operator (`operator_object_id`) gets AcrPush on the registry, Key Vault Secrets Officer on the vault and Storage
+  Blob Data Contributor on the container. Role scopes, secret ids (`https://<vault>.vault.azure.net/secrets/<name>`,
+  versionless) and image references are built from names, so they are known at plan time and the gate checks each
+  one; `depends_on` orders them after what they name.
+- The vault: Azure RBAC, purge protection, a private endpoint, the operator's address only. Terraform creates the
+  vault, **never a secret value** (it would be in the state); the operator writes the two keys before the apps
+  start. Never applied (D1), so that order is documented, not exercised.
+
+## D44 — The ingest job on Azure: the index step only, reading a sealed file from blob storage
+- Embedding stays on the laptop, in M5's network-less container (D35): on Azure it would need the 5,000 pictures and
+  about 20 CPU minutes of the 1.5 GB model for a file that never changes for a given slice. The operator uploads
+  `<model>.npz` and its `.sha256` to the `embeddings` container (`az storage blob upload --auth-mode login`).
+- `caj-catalog-index`, a manual-trigger job: an init container (the same image, `scripts/fetch_embeddings.py`) gets a
+  Storage token for the job's identity from the Container Apps identity endpoint (`IDENTITY_ENDPOINT`,
+  `IDENTITY_HEADER`, `client_id`; init containers have managed identity in a Consumption workload-profile
+  environment) and reads both blobs into an EmptyDir volume shared with the main container, keeping the file only if
+  it matches its digest; then `scripts/index_catalog.py` checks it again and loads Qdrant with the read-write key
+  (D35). Standard library only: no Azure SDK in the image. The endpoint must be local and the container URL a blob
+  endpoint, so the token can't be sent elsewhere; neither the token nor the header is printed.
+- This replaces D35's plan of an Azure Files volume: an SMB mount needs the storage account's key, and NFS needs a
+  premium account with secure transfer off. The account here has no keys at all (shared key off), a private
+  endpoint and the operator's address only.
+- The image built in M5 predates `fetch_embeddings.py`: a deployment would build and push 0.6.0 first.
+
+## D45 — Qdrant on Container Apps: one replica, the replica's own disk, rebuilt by the index job
+- `ca-catalog-qdrant`: the pinned non-root image from the registry, one replica (min = max = 1: a second replica would
+  be a second, empty database), ingress inside the environment only, both keys from the vault (D36), telemetry off.
+  Storage is an EmptyDir volume: Qdrant needs block storage and doesn't support network file systems, so Azure
+  Files is not an option. A restart empties it; the API's `/readyz` stays red until the index job runs again
+  (seconds for 5,000 points). Sizing from `m4-ann.md`: exact search, about 30 MB of vectors → 0.5 vCPU / 1 Gi.
+- Rejected: Qdrant Cloud (outside the subscription and this project's rule), Azure AI Search (another engine and a
+  code change), AKS with a disk (Project 7's platform for one container). For production the honest answer is a
+  managed Qdrant or a node with a disk; the write-up (M7) says so.
+
+## D46 — API Management Standard v2: the gateway contract as policy files, held to the stand-in by a test
+- `StandardV2_1` with outbound VNet integration into `snet-apim`: the gateway stays public, its requests to the
+  backend leave from the spoke. Rejected: Developer (no SLA, not for production), Consumption and Basic v2 (no route
+  to a private backend), Premium v2 (cost). Standard v2 is offered in UAE North.
+- One API (`v1`, HTTPS only, subscription required) with exactly the contract's three operations; one product
+  (approval required, one subscription) and one subscription, `lab`, whose primary and secondary keys play
+  `GATEWAY_KEY_PRIMARY` / `_SECONDARY`; no tracing. APIM makes the keys (they are in the state as sensitive values).
+- The policies are three files in `infra/modules/apim/policies/`: **global** (`on-error` rewrites every gateway
+  error into the contract's JSON with the stand-in's messages, `X-Request-Id`, `nosniff`); **API** (a key in the
+  query string refused, `rate-limit-by-key` 40 calls per 2 s per subscription — the v2 tiers' token bucket refills
+  20 a second and holds 40, nginx's 20 r/s burst 40 — bodies over 2,162,688 bytes refused by `Content-Length`, the
+  key header deleted before the backend, a request id to the backend and on every response, no `Server` header);
+  **similar** (an item id outside `[A-Za-z0-9]{1,20}` is a 404, as the stand-in's route).
+- Proven without APIM: `tests/unit/test_apim_parity.py` reads the nginx template, the policy files and the Terraform
+  operations and holds them to each other (operations, key header, rate, body limit, every message by status,
+  headers). The acceptance test stays `pytest -m gateway` against a deployed APIM (never, D1). Known differences:
+  a key in the query string gets 400 from APIM and 401 from nginx (which reads only the header); APIM has its own
+  500 for a policy failure; a chunked body without `Content-Length` isn't limited by the policy; v2 rate limiting
+  is approximate by Microsoft's own description.
+
+## D47 — The IaC gate: Checkov, Conftest on the plan, every rule broken on purpose; two more required checks
+- `scripts/iac.sh static` (CI `iac-static`): `terraform fmt`, `validate` both envs (envs/azure with the providers
+  copied from envs/local, no backend), Checkov per env (37 passed, 0 failed, 18 skipped with reasons — Checkov has
+  checks for the data services, none for Container Apps or APIM's policies), then Conftest and
+  `scripts/iac_must_fail.py` on the stand-in plan (`tests/unit/plan_fixture.py`). `scripts/iac.sh gate` (CI
+  `iac-plan`, floci-az as a service container): the whole stack planned (61 resources), the stand-in plan checked to
+  hold the same addresses, Conftest on the real plan, then the same mutations. Evidence `m6-iac-static.txt`,
+  `m6-iac-gate.txt`.
+- `infra/policy/*.rego` (Conftest): the environment internal, mTLS and logs without the workspace key; images by
+  digest from the stack's registry; user-assigned identities, no registry passwords, secrets only as references to
+  the stack's vault, no key in a plain variable; the API open to APIM's subnet only and over HTTPS; Qdrant
+  environment-only with one replica; the API never at zero; private endpoints and deny-by-default for the registry,
+  vault and storage, no keys or anonymous access; roles from a short list at their narrowest scope (a secret, a
+  container), none written by a workload; three identities; delegated subnets, an NSG on each, no peering;
+  Standard v2 with VNet integration, the three operations, the policy files' key parts, no tracing, approval;
+  diagnostics into `log-slz-platform`.
+- **47 IaC mutations** (`iac_must_fail.py`), each denied with its rule's message (a denial by another rule doesn't
+  count). The unit tests run the same mutations on the stand-in plan with regopy (Project 7's Rego engine), so a
+  rule and its mutation are tested in the `unit` job without Terraform; CI runs them with Conftest on the stand-in
+  (static) and on the real plan (gate). regopy doesn't escape quotes in its output and lacks `net.cidr_*`: the
+  policies avoid both.
+- Required checks: seven (`iac-static`, `iac-plan` added). `tests_must_fail.py` adds 16 mutations (69): the fetcher
+  (any endpoint, any storage, a mismatched file kept, size unchecked declared or streamed), the stack's contract
+  with the image (no port in `QDRANT_URL`, the API with the write key, a startup probe too short, a /31 operator
+  range), APIM's policy
+  (rate, key forwarded, body limit, a message changed), two weakened Rego rules, and `iac_must_fail` counting a
+  survivor as denied. Version 0.6.0; dev dependencies python-hcl2 and regopy for these tests.

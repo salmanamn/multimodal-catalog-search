@@ -1,0 +1,9 @@
+# IaC static checks (D47), 2026-12-07T22:02:19Z
+# terraform 1.17.1, checkov 3.4.3, conftest 0.71.1
+OK   terraform fmt
+OK   terraform validate infra/envs/local
+OK   terraform validate infra/envs/azure
+OK   checkov infra/envs/local (Passed checks: 37, Failed checks: 0, Skipped checks: 18)
+OK   checkov infra/envs/azure (Passed checks: 37, Failed checks: 0, Skipped checks: 18)
+44 tests, 44 passed, 0 warnings, 0 failures, 0 exceptions
+47/47 mutations denied
