@@ -20,7 +20,12 @@ def load(path: Path | None = None) -> dict[str, str]:
     return values
 
 
-def qdrant_ref(values: dict[str, str] | None = None) -> str:
-    """The pinned image reference used by docker-compose.yml and ci.yml: <image>@<digest>."""
+def image_ref(name: str, values: dict[str, str] | None = None) -> str:
+    """A pinned image reference, <NAME>_IMAGE@<NAME>_DIGEST: QDRANT (docker-compose.yml, ci.yml), PYTHON (Dockerfile),
+    NGINX (gateway/Dockerfile)."""
     values = values or load()
-    return f"{values['QDRANT_IMAGE']}@{values['QDRANT_DIGEST']}"
+    return f"{values[f'{name}_IMAGE']}@{values[f'{name}_DIGEST']}"
+
+
+def qdrant_ref(values: dict[str, str] | None = None) -> str:
+    return image_ref("QDRANT", values)

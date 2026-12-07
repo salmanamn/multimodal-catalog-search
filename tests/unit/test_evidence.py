@@ -24,6 +24,14 @@ REQUIRED = [
     "m4-gate.txt",
     "m4-api.txt",
     "m4-mutations.txt",
+    "m5-image.txt",
+    "m5-ingest-embed.txt",
+    "m5-embeddings-match.txt",
+    "m5-ingest-index.txt",
+    "m5-containers.txt",
+    "m5-gateway.txt",
+    "m5-trivy.txt",
+    "m5-mutations.txt",
 ]
 M2_MODEL = "siglip2-b16-256"  # M2's evidence is history: it names the model of that milestone, whatever M4 chose
 
@@ -99,7 +107,32 @@ def test_m4_evidence_reports_success():
     assert "\nGATE PASSED: " in (EVIDENCE / "m4-gate.txt").read_text()
     api = (EVIDENCE / "m4-api.txt").read_text()
     assert "\nAPI SMOKE PASSED: " in api and "OK   latency gate text: p95 " in api
+    assert "MUTATIONS KILLED: 34/34\n" in (EVIDENCE / "m4-mutations.txt").read_text()  # M4's 34
+
+
+def test_m5_image_and_ingest_evidence():
+    params = versions.load()
+    rows = int(params["SLICE_TYPES"]) * int(params["SLICE_PER_TYPE"])
+    image = (EVIDENCE / "m5-image.txt").read_text()
+    assert "\nuser: 10001:10001\n" in image and "\noffline: HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1\n" in image
+    assert f"\nIMAGE BUILT: {params['API_IMAGE_NAME']}:" in image
+    # the ingest job, run as two containers: the embedder (no network) wrote the file, the indexer read it
+    assert f"\nEMBEDDED: {rows} rows\n" in (EVIDENCE / "m5-ingest-embed.txt").read_text()
+    assert "\nEMBEDDINGS MATCH: 6/6\n" in (EVIDENCE / "m5-embeddings-match.txt").read_text()
+    indexed = (EVIDENCE / "m5-ingest-index.txt").read_text()
+    assert f"\nfile: {params['INDEX_MODEL']}.npz sha256 " in indexed
+    assert f"points before: {rows}, upserted: {rows}, after: {rows}\n" in indexed
+    assert "\nINDEX PASSED: 10/10\n" in indexed
+
+
+def test_m5_containers_gateway_and_scan_evidence():
+    containers = (EVIDENCE / "m5-containers.txt").read_text()
+    assert "\nCONTAINERS PASSED: " in containers and "FAIL" not in containers
+    gateway = (EVIDENCE / "m5-gateway.txt").read_text()
+    assert "OK   GET /status-0123456789abcdef (the gateway): 200\n" in gateway
+    assert "\nAPI SMOKE PASSED: 18/18\n" in gateway and "OK   latency gate picture: p95 " in gateway
+    assert "\nSCAN PASSED: 2/2 images\n" in (EVIDENCE / "m5-trivy.txt").read_text()
     import tests_must_fail
 
     total = len(tests_must_fail.MUTATIONS)
-    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m4-mutations.txt").read_text()
+    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m5-mutations.txt").read_text()

@@ -5,7 +5,8 @@ uv run python scripts/embed_catalog.py                      embed, unless the fi
 uv run python scripts/embed_catalog.py --force              embed again anyway
 uv run python scripts/embed_catalog.py --evidence FILE      also write the summary to FILE
 
-Each picture is checked against dataset/images.sha256 before it is read. Runs on the CPU, a few minutes for 5,000
+Writes <model id>.npz.sha256 beside the file (D35): scripts/index_catalog.py reads nothing else. Each picture is
+checked against dataset/images.sha256 before it is read. Runs on the CPU, a few minutes for 5,000
 rows; a progress line every 320 rows. Model id: versions.env INDEX_MODEL.
 """
 
@@ -74,6 +75,19 @@ def embed(
     return np.concatenate(image_parts), np.concatenate(title_parts), timings
 
 
+def reusable(path: Path) -> bool:
+    """A file from before M5 has no digest beside it: seal it as it is. One whose digest differs was changed after
+    it was written, or whose digest file is malformed: embed again (D35)."""
+    try:
+        recorded = vectors.sealed_digest(path)
+    except ValueError:  # not "<sha256>  <name>": rebuild rather than stop
+        return False
+    if recorded is None:
+        vectors.seal(path)
+        return True
+    return recorded == vectors.sha256_of(path)
+
+
 def versions_of() -> dict[str, str]:
     found = {"python": platform.python_version()}
     for module in ("torch", "open_clip", "transformers", "PIL"):
@@ -129,7 +143,7 @@ def main() -> int:
     threads = 0
     if target.is_file() and not args.force:
         existing = vectors.load(target)
-        if all(existing.meta.get(k) == v for k, v in wanted.items()):
+        if all(existing.meta.get(k) == v for k, v in wanted.items()) and reusable(target):
             result, reused = existing, True
     if not reused:
         print(f"load {pinned.id} (verifying {len(pinned.files)} files first)", flush=True)

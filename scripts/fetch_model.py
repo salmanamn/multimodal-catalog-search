@@ -3,6 +3,8 @@ file against models/<id>.manifest before anything loads it.
 
 uv run python scripts/fetch_model.py --check-remote    compare the manifest with the Hub at the pinned commit only
 uv run python scripts/fetch_model.py                   download what's missing or wrong, then verify all files
+uv run python scripts/fetch_model.py --offline         check the local files only, download nothing (the image
+                                                       build runs this, D32)
 uv run python scripts/fetch_model.py --evidence FILE   also write the summary to FILE
 
 Model id: versions.env INDEX_MODEL, or --model. Large files are downloaded in place with resume (a broken transfer
@@ -39,12 +41,22 @@ def summary(pinned: manifest.Manifest, results: list[tuple[manifest.ModelFile, s
     return "\n".join(lines) + "\n"
 
 
+def offline(pinned: manifest.Manifest) -> list[tuple[manifest.ModelFile, str]]:
+    """Each file's outcome without the network: present and matching, or FAIL with the problem."""
+    results = []
+    for expected in pinned.files:
+        problem = manifest.check_file(pinned.folder / expected.name, expected)
+        results.append((expected, f"FAIL {problem}" if problem else "present, size and hash match (offline)"))
+    return results
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", help="model id (default: versions.env INDEX_MODEL)")
     parser.add_argument(
         "--check-remote", action="store_true", help="compare the manifest with the Hub, download nothing"
     )
+    parser.add_argument("--offline", action="store_true", help="check the local files only, download nothing")
     parser.add_argument("--evidence", type=Path, help="write the summary to this file too")
     args = parser.parse_args()
     values = versions.load()
@@ -60,7 +72,7 @@ def main() -> int:
         if not problems:
             print(f"OK   {len(pinned.files)} files of {pinned.repo} at {pinned.revision[:12]} match the manifest")
         return 1 if problems else 0
-    results = manifest.fetch(values["HF_BASE"], pinned)
+    results = offline(pinned) if args.offline else manifest.fetch(values["HF_BASE"], pinned)
     text = summary(pinned, results)
     print(text, end="")
     if args.evidence:

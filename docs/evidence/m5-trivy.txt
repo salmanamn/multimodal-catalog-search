@@ -1,0 +1,11 @@
+# Image scan (scripts/scan_images.py)
+trivy 0.76.2; gate: no HIGH or CRITICAL finding with a fix
+## catalog-api:local
+os: debian 13.8; findings: 195
+severity: CRITICAL 0 with a fix / 0 without, HIGH 0 with a fix / 47 without, MEDIUM 0 with a fix / 64 without, LOW 0 with a fix / 72 without, UNKNOWN 0 with a fix / 12 without
+OK   catalog-api:local: 0 HIGH/CRITICAL with a fix (47 HIGH/CRITICAL without a fix, reported)
+## catalog-gateway:local
+os: alpine 3.24.2; findings: 0
+severity: CRITICAL 0 with a fix / 0 without, HIGH 0 with a fix / 0 without, MEDIUM 0 with a fix / 0 without, LOW 0 with a fix / 0 without, UNKNOWN 0 with a fix / 0 without
+OK   catalog-gateway:local: 0 HIGH/CRITICAL with a fix (0 HIGH/CRITICAL without a fix, reported)
+SCAN PASSED: 2/2 images

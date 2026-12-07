@@ -4,7 +4,7 @@ Project 6 of the Cloud AI Architect portfolio: text-to-image, image-to-image and
 product catalog, with CLIP-family embeddings in [Qdrant](https://qdrant.tech/) and a search API shaped for Azure
 Container Apps behind API Management.
 
-**Status: M4 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
+**Status: M5 of M7.** Everything runs on the laptop; the Azure side is Terraform proven against
 [floci-az](https://floci.io/floci-az/) and never applied (no Azure spend, [D1](docs/decisions.md)).
 Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.md)).
 
@@ -14,15 +14,15 @@ Decisions: [docs/decisions.md](docs/decisions.md) ([index](docs/decisions-index.
 | M2 | Embeddings: SigLIP2 pinned by commit and hash, image + title vectors, versioned collection behind an alias | done |
 | M3 | Search API (FastAPI): text, picture upload, similar items, keyword filters; checked uploads; tests-must-fail | done |
 | M4 | Retrieval quality: eval + holdout, judged queries, model A/B, BM25 hybrid, gates, HNSW/quantization measured | done |
-| M5 | Hardened containers, ingest job, gateway stand-in | |
+| M5 | Hardened containers (model baked in, non-root, read-only), the ingest job in two steps, an APIM stand-in | done |
 | M6 | Terraform: Container Apps, ACR, Key Vault, API Management; gated and planned against floci-az | |
 | M7 | Reference architecture, cost estimate | |
 
 ## Run it (M1–M4)
 
 ```bash
-cp .env.example .env && sed -i "s/^QDRANT_API_KEY=.*/QDRANT_API_KEY=$(openssl rand -hex 32)/" .env
-docker compose up -d && uv sync && uv run --env-file .env python scripts/smoke_qdrant.py
+cp .env.example .env && for k in QDRANT_API_KEY QDRANT_READ_ONLY_API_KEY GATEWAY_KEY_PRIMARY GATEWAY_KEY_SECONDARY; do sed -i "s/^$k=.*/$k=$(openssl rand -hex 32)/" .env; done
+docker compose up -d qdrant && uv sync && uv run --env-file .env python scripts/smoke_qdrant.py
 ./scripts/fetch-abo.sh && uv run python scripts/build_slice.py --check && uv run python scripts/fetch_images.py
 uv run python scripts/fetch_model.py && uv run python scripts/embed_catalog.py
 uv run --env-file .env python scripts/index_catalog.py
@@ -48,6 +48,33 @@ uv run --env-file .env uvicorn --factory catalog.api.app:create_app_from_env --h
 uv run python scripts/api_smoke.py
 ```
 
+## Containers (M5)
+
+The API and the ingest job are one image with the model baked in; the gateway stand-in (nginx, API Management's
+policies) is the only way in ([D32–D38](docs/decisions.md)). The API isn't published: clients call the gateway on
+127.0.0.1:8080 with a subscription key.
+
+```bash
+uv run python scripts/pin_images.py && uv run python scripts/build_image.py
+docker compose --profile ingest run --rm -T ingest-embed && docker compose --profile ingest run --rm -T ingest-index
+docker compose up -d --build --wait && uv run python scripts/container_check.py
+uv run --env-file .env pytest -m gateway && uv run --env-file .env python scripts/api_smoke.py --gateway --gate
+uv run python scripts/scan_images.py catalog-api:local catalog-gateway:local
+curl -s -X POST 127.0.0.1:8080/v1/search/text -H "Ocp-Apim-Subscription-Key: $(grep ^GATEWAY_KEY_PRIMARY= .env | cut -d= -f2)" -H 'content-type: application/json' -d '{"query": "oak dining table", "limit": 3}'
+```
+
+| Container | Image | Network | Holds |
+|---|---|---|---|
+| `gateway` | nginx-unprivileged, `gateway/` | `edge` (127.0.0.1:8080) + `backend` | the two subscription keys |
+| `api` | `catalog-api:local` | `backend` only (internal) | Qdrant's read-only key |
+| `qdrant` | Qdrant 1.20.3, non-root | `backend` + `lab` (127.0.0.1:6333 for scripts) | the index |
+| `ingest-embed` (job) | `catalog-api:local` | none | the pictures (read-only) → `embeddings` volume |
+| `ingest-index` (job) | `catalog-api:local` | `backend` only | Qdrant's read-write key; the file, checked by sha256 |
+
+Evidence: [image](docs/evidence/m5-image.txt), [containers](docs/evidence/m5-containers.txt),
+[scan](docs/evidence/m5-trivy.txt), [ingest](docs/evidence/m5-ingest-index.txt),
+[through the gateway](docs/evidence/m5-gateway.txt).
+
 `uv sync` installs the `embed` group too (torch for the CPU, open_clip; a few hundred MB); CI skips it and uses a
 fake encoder. The model (1.5 GB) is downloaded once into `data/models/` and checked file by file against
 [models/siglip2-b16-256.manifest](models/siglip2-b16-256.manifest).
@@ -66,7 +93,10 @@ BM25 over the item names, Qdrant 1.20); left out, the default chosen by the eval
 ([src/catalog/profile.json](src/catalog/profile.json), [D26, D27](docs/decisions.md)).
 
 Errors are `{"error": ..., "fields": [...]}` and never repeat what was sent ([D18](docs/decisions.md)). The OpenAPI
-document is at `/openapi.json`. Authentication belongs to API Management in front of it (M5 stand-in, M6).
+document is at `/openapi.json` (inside the lab only). Authentication belongs to API Management in front of it: the
+gateway stand-in now, APIM in M6, both held to [tests/gateway](tests/gateway/test_gateway_contract.py)
+([D37](docs/decisions.md)): a key in `Ocp-Apim-Subscription-Key`, the three routes above only, 20 requests a second
+per subscription, gateway errors as `{"statusCode": ..., "message": ...}`.
 
 ## Data
 

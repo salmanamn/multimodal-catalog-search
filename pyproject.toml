@@ -1,6 +1,6 @@
 [project]
 name = "multimodal-catalog-search"
-version = "0.4.0"
+version = "0.5.0"
 description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -54,10 +54,11 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"] # the tests import the scripts
-addopts = "-ra -m 'not integration and not model'"
+addopts = "-ra -m 'not integration and not model and not gateway'"
 markers = [
     "integration: needs a running Qdrant (QDRANT_URL, QDRANT_API_KEY); run with -m integration",
     "model: needs the downloaded index model and the embed group (laptop only); run with -m model",
+    "gateway: needs the lab's gateway and API (GATEWAY_URL, GATEWAY_KEY_PRIMARY/SECONDARY); run with -m gateway",
 ]
 filterwarnings = [
     # The key goes over plain HTTP to 127.0.0.1 / the CI service container only (D6)
@@ -80,7 +81,7 @@ select = ["E", "F", "I", "B", "UP", "S", "RUF"]
 known-first-party = ["catalog"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"] # asserts; fixed test keys
+"tests/**" = ["S101", "S105", "S106", "S108", "S603", "S607"] # asserts; fixed test keys; /tmp paths read from config; sh
 "scripts/decisions_index.py" = ["RUF001"] # the en dash in "D1–D9" is intended (file copied from Project 7)
-"scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker with fixed arguments
+"scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker, git, trivy with fixed arguments
 "src/catalog/manifest.py" = ["S310", "S324"] # urlopen on an https-checked base; sha1 = git's blob id, not security

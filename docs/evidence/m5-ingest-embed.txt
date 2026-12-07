@@ -1,0 +1,29 @@
+load siglip2-b16-256 (verifying 5 files first)
+embed 5000 rows: images, then titles
+     images 320/5000 (4.5/s)
+     images 640/5000 (4.5/s)
+     images 960/5000 (4.5/s)
+     images 1280/5000 (4.4/s)
+     images 1600/5000 (4.4/s)
+     images 1920/5000 (4.3/s)
+     images 2240/5000 (4.3/s)
+     images 2560/5000 (4.3/s)
+     images 2880/5000 (4.3/s)
+     images 3200/5000 (4.3/s)
+     images 3520/5000 (4.3/s)
+     images 3840/5000 (4.3/s)
+     images 4160/5000 (4.3/s)
+     images 4480/5000 (4.3/s)
+     images 4800/5000 (4.2/s)
+wrote data/embeddings/siglip2-b16-256.npz
+# Embeddings (scripts/embed_catalog.py)
+model: siglip2-b16-256 at fb14461786ff5cd7b18210817522546f28c7143a
+slice: dataset/slice.csv sha256 64280f2ca9b4f90e075445674ca8041fd5439fcc27dfc927bc7c6e7661adb745
+versions: PIL 13.0.0, open_clip 4.2.2, python 3.13.18, torch 2.15.0+cpu, transformers 5.26.0
+rows: 5000, vectors per row: image + title, dim 768, float32
+cpu threads: 6, batch 32
+images: 1177.8 s (4.2/s)
+titles: 286.7 s (17.4/s)
+norms: image 1.0000 to 1.0000, title 1.0000 to 1.0000
+mean cosine(image, own title): 0.164
+EMBEDDED: 5000 rows

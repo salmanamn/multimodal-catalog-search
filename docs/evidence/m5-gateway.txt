@@ -1,0 +1,25 @@
+# Search API smoke (scripts/api_smoke.py)
+OK   GET /status-0123456789abcdef (the gateway): 200
+OK   GET /readyz through the gateway: 404 (not routed)
+OK   default text scoring: image (profile: image)
+OK   hybrid-bm25: 200, 10 results
+OK   text 'running shoes': 200, 10 results, scores descending
+OK   text 'oak dining table': 200, 10 results, scores descending
+OK   filter product_type=SOFA: result types ['SOFA']
+OK   filter color=Black: result colours ['black']
+OK   picture of B000BIZF06: found at position 1 with score 1.0
+OK   similar to B000BIZF06: 10 results without itself
+OK   similar by title, product_type=CHAIR: ['CHAIR']
+OK   unknown item: 404
+OK   3 MB upload: 413
+OK   GIF upload: 415
+OK   bad request: 422, input not echoed, fields ['<unknown>', 'limit']
+OK   latency gate text: p95 86 ms (at most 150 ms)
+OK   latency gate picture: p95 281 ms (at most 400 ms)
+OK   latency gate similar: p95 35 ms (at most 50 ms)
+text 'running shoes' top 3: SHOES: Bourge Men's Grey and Red Running Shoes-7 UK (41 E | SHOES: Klepe Men's Running Shoes | SHOES: Bourge Men's Loire-149 Black and Red Running Shoes
+text 'oak dining table' top 3: TABLE: Amazon Brand - Alkove Hayes Classic Fixed Solid Wo | TABLE: Amazon Brand – Stone & Beam Parson Wood Trestle Di | TABLE: Amazon Brand - Movian Kyyvesi, Dining Table, 180 x
+latency text (n=20): p50 80 ms, p95 86 ms
+latency picture (n=10): p50 250 ms, p95 281 ms
+latency similar (n=20): p50 13 ms, p95 35 ms
+API SMOKE PASSED: 18/18

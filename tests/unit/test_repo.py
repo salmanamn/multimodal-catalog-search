@@ -1,8 +1,9 @@
-"""The lab and CI use one pinned Qdrant, reachable only from the laptop, with a key (D6, D9)."""
+"""The lab and CI use one pinned Qdrant, reachable only from the laptop, with keys (D6, D9, D36); every base image is
+pinned the same way (D32)."""
 
 import shutil
 
-import pin_qdrant
+import pin_images
 import pytest
 import versions
 import yaml
@@ -18,8 +19,8 @@ def ci() -> dict:
     return yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
 
 
-def test_qdrant_is_pinned_the_same_everywhere():
-    assert pin_qdrant.check() == []
+def test_every_image_is_pinned_the_same_everywhere():
+    assert pin_images.check() == []
 
 
 def test_compose_and_ci_use_the_versions_env_reference():
@@ -29,20 +30,25 @@ def test_compose_and_ci_use_the_versions_env_reference():
 
 
 def test_compose_publishes_on_loopback_only():
-    for port in compose()["services"]["qdrant"]["ports"]:
-        assert port.startswith("127.0.0.1:"), port
+    for name, service in compose()["services"].items():
+        for port in service.get("ports", []):
+            assert port.startswith("127.0.0.1:"), f"{name}: {port}"
 
 
 def test_qdrant_needs_a_key_and_sends_no_telemetry():
     local = compose()["services"]["qdrant"]["environment"]
     assert local["QDRANT__SERVICE__API_KEY"].startswith("${QDRANT_API_KEY:?")
+    assert local["QDRANT__SERVICE__READ_ONLY_API_KEY"].startswith("${QDRANT_READ_ONLY_API_KEY:?")
     assert local["QDRANT__TELEMETRY_DISABLED"] == "true"
     job = ci()["jobs"]["integration"]
     service = job["services"]["qdrant"]["env"]
     assert service["QDRANT__TELEMETRY_DISABLED"] == "true"
-    # service env can't read the env context: the same literal twice, a CI-only key (no secret exists to leak)
+    # service env can't read the env context: the same literals twice, CI-only keys (no secret exists to leak)
     assert len(service["QDRANT__SERVICE__API_KEY"]) >= 32
     assert job["env"]["QDRANT_API_KEY"] == service["QDRANT__SERVICE__API_KEY"]
+    assert len(service["QDRANT__SERVICE__READ_ONLY_API_KEY"]) >= 32
+    assert job["env"]["QDRANT_READ_ONLY_API_KEY"] == service["QDRANT__SERVICE__READ_ONLY_API_KEY"]
+    assert service["QDRANT__SERVICE__READ_ONLY_API_KEY"] != service["QDRANT__SERVICE__API_KEY"]
 
 
 def test_the_non_root_image():
@@ -53,7 +59,9 @@ def test_secrets_and_data_are_never_committed():
     ignored = (ROOT / ".gitignore").read_text().splitlines()
     assert ".env" in ignored
     assert "data/" in ignored
-    assert "QDRANT_API_KEY=\n" in (ROOT / ".env.example").read_text()
+    example = (ROOT / ".env.example").read_text()
+    for key in ("QDRANT_API_KEY", "QDRANT_READ_ONLY_API_KEY", "GATEWAY_KEY_PRIMARY", "GATEWAY_KEY_SECONDARY"):
+        assert f"\n{key}=\n" in example  # empty in the example: each laptop makes its own
 
 
 def test_ci_reads_nothing_secret_and_writes_nothing():
@@ -66,47 +74,56 @@ def test_ci_reads_nothing_secret_and_writes_nothing():
         assert checkout["with"]["persist-credentials"] is False
 
 
+FILES = ("versions.env", "docker-compose.yml", ".github/workflows/ci.yml", "Dockerfile", "gateway/Dockerfile")
+
+
 @pytest.fixture
 def copy(tmp_path, monkeypatch):
-    """versions.env, docker-compose.yml and ci.yml copied to tmp_path; pin_qdrant pointed at the copies."""
-    (tmp_path / ".github" / "workflows").mkdir(parents=True)
-    for name in ("versions.env", "docker-compose.yml", ".github/workflows/ci.yml"):
+    """versions.env and the five files that use the images, copied to tmp_path; pin_images pointed at the copies,
+    every image pinned to a made-up digest."""
+    for name in FILES:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
     monkeypatch.setattr(versions, "ROOT", tmp_path)
     monkeypatch.setattr(versions, "VERSIONS", tmp_path / "versions.env")
-    monkeypatch.setattr(pin_qdrant, "FILES", [tmp_path / "docker-compose.yml", tmp_path / ".github/workflows/ci.yml"])
+    images = {name: [tmp_path / p.relative_to(ROOT) for p in paths] for name, paths in pin_images.IMAGES.items()}
+    monkeypatch.setattr(pin_images, "IMAGES", images)
+    for name in images:
+        pin_images.rewrite(name, "sha256:" + "a1" * 32)
     return tmp_path
 
 
-def test_pin_writes_one_digest_into_all_three_files(copy):
+def test_pin_writes_one_digest_into_versions_env_and_its_files(copy):
     digest = "sha256:" + "e7" * 32
-    changed = pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", digest)
-    assert changed == ["versions.env", "docker-compose.yml", ".github/workflows/ci.yml"]
-    assert pin_qdrant.check() == []
-    assert versions.load()["QDRANT_DIGEST"] == digest
-    assert pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", digest) == []
+    assert pin_images.rewrite("QDRANT", digest) == ["versions.env", "docker-compose.yml", ".github/workflows/ci.yml"]
+    assert pin_images.rewrite("PYTHON", digest) == ["versions.env", "Dockerfile"]
+    assert pin_images.rewrite("NGINX", digest) == ["versions.env", "gateway/Dockerfile"]
+    assert pin_images.check() == []
+    assert versions.load()["PYTHON_DIGEST"] == digest
+    assert pin_images.rewrite("PYTHON", digest) == []
 
 
 def test_pin_refuses_the_placeholder_and_junk(copy):
     with pytest.raises(ValueError, match="not a usable digest"):
-        pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", pin_qdrant.UNPINNED)
+        pin_images.rewrite("PYTHON", pin_images.UNPINNED)
     with pytest.raises(ValueError, match="not a usable digest"):
-        pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", "latest")
+        pin_images.rewrite("NGINX", "latest")
 
 
 def test_check_finds_a_file_that_drifted(copy):
-    pin_qdrant.rewrite("qdrant/qdrant:v1.20.3-unprivileged", "sha256:" + "e7" * 32)
-    path = copy / "docker-compose.yml"
-    path.write_text(path.read_text().replace("e7" * 32, "c5" * 32))
-    [problem] = pin_qdrant.check()
-    assert problem.startswith("docker-compose.yml has")
+    path = copy / "Dockerfile"
+    path.write_text(path.read_text().replace("a1" * 32, "c5" * 32))
+    [problem] = pin_images.check()
+    assert problem.startswith("Dockerfile has")
 
 
-def test_check_reports_the_unpinned_placeholder(copy):
-    current = versions.load()["QDRANT_DIGEST"]
-    for path in [copy / "versions.env", *pin_qdrant.FILES]:
-        path.write_text(path.read_text().replace(current, pin_qdrant.UNPINNED))
-    assert pin_qdrant.check() == ["Qdrant is not pinned yet: run uv run python scripts/pin_qdrant.py"]
+def test_check_reports_an_image_not_pinned_yet(copy):
+    for path in (copy / "versions.env", copy / "gateway" / "Dockerfile"):
+        path.write_text(
+            path.read_text().replace("NGINX_DIGEST=sha256:" + "a1" * 32, "NGINX_DIGEST=" + pin_images.UNPINNED)
+        )
+        path.write_text(path.read_text().replace("slim@sha256:" + "a1" * 32, "slim@" + pin_images.UNPINNED))
+    assert pin_images.check() == ["NGINX is not pinned yet: run uv run python scripts/pin_images.py"]
 
 
 def test_ci_never_installs_the_embed_group():
@@ -145,3 +162,4 @@ def test_protect_main_requires_every_ci_job():
     line = next(line for line in text.splitlines() if line.startswith("CHECKS=("))
     checks = line.removeprefix("CHECKS=(").removesuffix(")").split()
     assert sorted(checks) == sorted(job["name"] for job in ci()["jobs"].values())
+    assert "containers" in checks  # M5's fifth required check (D38)

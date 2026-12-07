@@ -98,7 +98,7 @@ def create_app(settings: Settings, encoder: encoders.Encoder | None = None, clie
     searcher = Searcher(client, settings.alias, encoder, settings.image_base)
     app = FastAPI(
         title="Multimodal catalog search",
-        version="0.4.0",
+        version="0.5.0",
         max_body_size=JSON_LIMIT,
         form_limits={"max_files": 1, "max_fields": 3 * 20 + 2, "max_part_size": 1024},
     )

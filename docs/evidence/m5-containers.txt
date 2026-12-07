@@ -1,0 +1,62 @@
+# Containers (scripts/container_check.py)
+OK   network backend: internal (no route out): True
+OK   api: user 10001:10001
+OK   api: read-only root filesystem: True
+OK   api: capabilities dropped: ['ALL']
+OK   api: security options: ['no-new-privileges:true']
+OK   api: memory limit 3072 MiB
+OK   api: process limit 256
+OK   api: tmpfs {'/tmp': 'size=64m'}
+OK   api: networks ['backend'] (expected ['backend'])
+OK   api: no published port
+OK   api: health healthy
+OK   api: runs as uid 10001, gid 10001
+OK   api: / and /app not writable
+OK   api: /tmp writable (tmpfs)
+OK   api: internet reachable: False
+OK   api: Qdrant reachable: True
+OK   api: package installers on PATH: none
+OK   gateway: user 101
+OK   gateway: read-only root filesystem: True
+OK   gateway: capabilities dropped: ['ALL']
+OK   gateway: security options: ['no-new-privileges:true']
+OK   gateway: memory limit 128 MiB
+OK   gateway: process limit 64
+OK   gateway: tmpfs {'/tmp': 'size=64m'}
+OK   gateway: networks ['backend', 'edge'] (expected ['backend', 'edge'])
+OK   gateway: published on ['127.0.0.1:8080'] (127.0.0.1 only)
+OK   gateway: health healthy
+OK   gateway: runs as uid 101
+OK   gateway: /etc/nginx not writable
+OK   gateway: /tmp writable (tmpfs; the rendered config lives there)
+OK   ingest-embed: user 10001:10001
+OK   ingest-embed: read-only root filesystem: True
+OK   ingest-embed: capabilities dropped: ['ALL']
+OK   ingest-embed: security options: ['no-new-privileges:true']
+OK   ingest-embed: memory limit 4096 MiB
+OK   ingest-embed: process limit 256
+OK   ingest-embed: tmpfs {'/tmp': 'size=64m'}
+OK   ingest-embed: networks ['none'] (expected ['none'])
+OK   ingest-embed: no published port
+OK   ingest-embed: runs as uid 10001, gid 10001
+OK   ingest-embed: / and /app not writable
+OK   ingest-embed: /tmp writable (tmpfs)
+OK   ingest-embed: internet reachable: False
+OK   ingest-embed: Qdrant reachable: False
+OK   ingest-embed: package installers on PATH: none
+OK   ingest-index: user 10001:10001
+OK   ingest-index: read-only root filesystem: True
+OK   ingest-index: capabilities dropped: ['ALL']
+OK   ingest-index: security options: ['no-new-privileges:true']
+OK   ingest-index: memory limit 2048 MiB
+OK   ingest-index: process limit 256
+OK   ingest-index: tmpfs {'/tmp': 'size=64m'}
+OK   ingest-index: networks ['backend'] (expected ['backend'])
+OK   ingest-index: no published port
+OK   ingest-index: runs as uid 10001, gid 10001
+OK   ingest-index: / and /app not writable
+OK   ingest-index: /tmp writable (tmpfs)
+OK   ingest-index: internet reachable: False
+OK   ingest-index: Qdrant reachable: True
+OK   ingest-index: package installers on PATH: none
+CONTAINERS PASSED: 60/60

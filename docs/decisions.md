@@ -302,3 +302,111 @@
 - The eval needs the models, so it runs on the laptop only; its outputs are committed: `eval/` (queries, pool,
   judgements, gates), `src/catalog/profile.json`, and `docs/evidence/m4-eval.md`, `m4-holdout.md`, `m4-ann.md`,
   `m4-gate.txt`, `m4-api.txt`, `m4-mutations.txt`.
+
+## D32 — One image for the API and the ingest job, the model baked in, every base pinned by digest
+- One multi-stage `Dockerfile`, two targets. `api` (the laptop's): the lock's main dependencies plus the `embed` group
+  (torch for the CPU, open_clip), and the search profile's model copied in as its own layer from a BuildKit named
+  context (`--build-context model=data/models/<repo>/<revision>`), then checked file by file against its manifest
+  during the build (`scripts/fetch_model.py --offline`). `api-ci` (CI's): no torch, no model, `ENCODER=fake`; the
+  same base, layout, user and command. `scripts/build_image.py` builds `api` as `catalog-api:<version>` and
+  `catalog-api:local` and writes `docs/evidence/m5-image.txt`.
+- The model is part of the image, not mounted or downloaded at start: the image digest then names the exact model,
+  the API needs no network or storage to start, and M6's Container Apps revision pulls one artefact. The price is a
+  large image (a few GB: the venv with torch, and the model's 1.5 GB; `m5-image.txt` has the sizes), built and
+  scanned on the laptop only.
+- Base: `python:3.13.18-slim-trixie`, the laptop's Python, Debian 13 slim. Rejected: distroless (its Python is
+  Debian's 3.13 build, a different interpreter path, so uv's venv breaks) and Chainguard's free images (`latest`
+  only). The builder installs uv 0.13.8 with pip and runs `uv sync --locked --no-default-groups [--group embed]`
+  twice (dependencies, then the project), so a code change doesn't reinstall torch.
+- /app mirrors the repo (`src/`, `scripts/`, `models/*.manifest`, `dataset/`, `versions.env`) and the project is
+  installed editable, so the package finds `models/` and `data/` exactly as on the laptop (the list of choices said
+  `--no-editable`; editable keeps `catalog.ROOT` true without a new setting). The build context is an allowlist
+  (`.dockerignore`): no `data/`, `.env` or `.git` reaches the builder.
+- `scripts/pin_images.py` replaces M1's `pin_qdrant.py`: it pulls `QDRANT`, `PYTHON` and `NGINX` (`versions.env
+  <NAME>_IMAGE`), writes each digest into `versions.env` and the one file reference each (compose and `ci.yml`, the
+  `Dockerfile`, `gateway/Dockerfile`); `--check` runs in `lint`.
+
+## D33 — Containers run hardened, and a script checks the running ones
+- Runtime stages have no pip (uninstalled, `ensurepip` removed), no uv and no compiler, and run as uid/gid
+  10001 (`USER 10001:10001`, the last instruction of the shared base). Caches and `HOME` point at `/tmp`;
+  `HF_HUB_OFFLINE` and `TRANSFORMERS_OFFLINE` are set in the image. uvicorn runs one worker with `--no-server-header`.
+- Compose gives the API, the gateway and both ingest steps one anchor: `read_only: true`, `cap_drop: [ALL]`,
+  `no-new-privileges`, `/tmp` as a 64 MB tmpfs; plus memory and process limits per service (no CPU cap: the laptop's
+  core count varies, and Container Apps sets vCPU in M6). Qdrant keeps its own non-root image and drops every
+  capability too; its storage needs writing, so its root filesystem stays as it is.
+- `scripts/container_check.py` checks what Docker actually runs (`docker inspect`, and `scripts/probe_container.py`
+  executed inside each container): user, read-only root, capabilities, no-new-privileges, limits, tmpfs, networks,
+  published ports, health; inside, the uid, nothing writable but `/tmp`, no route to the internet, Qdrant reachable
+  only where it should be, no package installer. The ingest services are started once with a sleep for this.
+  Evidence `m5-containers.txt`; CI runs the same script.
+
+## D34 — Images are scanned; the gate is a fixable HIGH or CRITICAL finding
+- Trivy (`versions.env TRIVY_VERSION` 0.76.2) scans with `--scanners vuln`; `scripts/scan_images.py` reports every
+  severity split into "a fix exists" and "no fix yet", and fails on any HIGH or CRITICAL finding that has a fix.
+  Unfixed findings are counted, not gated: nothing can be upgraded to remove them, and a gate on them would stay red.
+- CI installs Trivy from its GitHub release with `scripts/install-trivy.sh`, which checks the tarball against
+  `TRIVY_SHA256` recorded in this repo (not against the release's own checksum file at install time), and scans the
+  `api-ci` image and the gateway. The laptop scans the full `api` image (torch, the model) and the gateway:
+  `m5-trivy.txt`. A finding that appears later (a new advisory for a pinned base) turns the gate red on the next
+  run: re-pin the base (`pin_images.py`) or upgrade the package, then build again.
+
+## D35 — The ingest job: embed and index as two steps in two containers, handing over a file with its digest
+- Both steps run the image of D32 with another command: `ingest-embed` (`scripts/embed_catalog.py`) and
+  `ingest-index` (`scripts/index_catalog.py`), one-shot compose services under the profile `ingest`. The same image
+  as the API, so documents and queries are encoded by the same bytes; `scripts/compare_embeddings.py` checks the
+  container's vectors against the laptop's M2 file (every row's cosine ≥ 0.9999: `m5-embeddings-match.txt`), so
+  M4's quality numbers hold for the image.
+- `ingest-embed` has **no network at all** (`network_mode: none`): the model is in the image, the pictures are
+  mounted read-only. It writes `<model>.npz` and `<model>.npz.sha256` into the named volume `embeddings`.
+  `ingest-index` mounts that volume read-only, never the pictures, reaches Qdrant over `backend` with the read-write
+  key, and reads the file only through `vectors.load_checked` (a missing or different digest stops it before
+  Qdrant). Then upsert, verify, alias, as in D13 — re-runs replace the same points (UUIDv5) in the current
+  collection version; a collection per run (blue/green) is left out because versions change with the layout only.
+- The steps print their summaries; the laptop redirects each container's output into its evidence file (the root
+  filesystem is read-only, so nothing is written inside). In M6 the same two commands become a Container Apps job's
+  steps with Azure Files in place of the volume. A file from before M5 (no digest) is sealed by `embed_catalog.py`
+  when it reuses it; a file whose digest differs is embedded again.
+
+## D36 — Two Qdrant keys: the API reads with a read-only key
+- Qdrant 1.20 accepts a second key, `service.read_only_api_key` (`QDRANT__SERVICE__READ_ONLY_API_KEY`): reads and
+  searches only, every write answered 403. The API container gets that key; the read-write key stays with the
+  indexer and the laptop's scripts and tests. A leaked or misused API container can't change the index.
+- `.env` holds both (`QDRANT_READ_ONLY_API_KEY` is new); CI's integration service has both as throwaway literals,
+  and `tests/integration/test_qdrant_keys.py` checks reads, four kinds of write refused with 403, and the API
+  serving with the read-only key. In M6 they become two Key Vault secrets, one per app identity.
+
+## D37 — The gateway stand-in: nginx with API Management's policies, and a contract both must pass
+- `nginxinc/nginx-unprivileged:1.31.7-alpine-slim` (mainline, uid 101), pinned by digest, built from `gateway/` with
+  its own `nginx.conf` (every temporary file under `/tmp`) and one template rendered at start into `/tmp/conf.d`.
+  Rejected: Envoy (more configuration for the same job), a Python proxy (not a gateway), APIM's self-hosted gateway
+  container (it needs a paid APIM instance, D1).
+- Policies, chosen to match what M6's APIM policy will do: only the API's three operations are routed (`POST
+  /v1/search/text`, `POST /v1/search/image`, `GET /v1/items/{id}/similar`; the API's health, OpenAPI and docs routes
+  stay inside); a subscription key in `Ocp-Apim-Subscription-Key`, one of two (primary and secondary, for rotation),
+  compared exactly (nginx compares a map's plain strings ignoring case, so the keys are anchored regular
+  expressions), never forwarded; a rate limit per subscription (20 requests a second, bursts of 40, then 429 with
+  `Retry-After`); bodies up to 2 MB + 64 KB; `X-Request-Id` on every response and to the backend; no server version;
+  the API's own JSON errors pass through, the gateway's own errors are JSON in APIM's shape
+  (`{"statusCode", "message"}`); APIM's built-in `/status-0123456789abcdef` answers without a key. The access log
+  holds the operation and the subscription's name, never the key or the query string.
+- `gateway/05-check-keys.sh` runs before the template is rendered (the image's entrypoint stops on its failure):
+  both keys present, 32 to 100 characters of `[A-Za-z0-9_-]`, different from each other. An empty key would match
+  a request that sends none.
+- `tests/gateway/test_gateway_contract.py` (`-m gateway`, 23 tests) needs only a base URL and two keys: it runs
+  against the stand-in on the laptop and in CI now, and against APIM in M6. `scripts/api_smoke.py --gateway` runs
+  M4's smoke and latency gates through it: `m5-gateway.txt`.
+
+## D38 — Topology: the gateway is the only way in; a fifth required check runs the lab
+- Networks: `edge` (the gateway, published on 127.0.0.1:8080), `backend` (internal: no route out; the gateway, the
+  API, Qdrant, the indexer), `lab` (Qdrant's 127.0.0.1 ports for the laptop's scripts and tests). The API has no
+  published port; the embedder has no network. Docker publishes ports only from a network with a route out, hence
+  `lab` and `edge`.
+- CI's fifth required check, `containers`: build `api-ci`, `docker compose up --wait` (Qdrant, the API, the
+  gateway, hardened as on the laptop), index fake vectors (`scripts/seed_fake.py`, which refuses to replace a real
+  model's index), `container_check.py`, the gateway contract, Trivy on both images. `protect-main.sh` requires it.
+- Unit tests read the `Dockerfile`, `.dockerignore`, compose, the gateway's files and the CI job, and run the key
+  check script; `tests_must_fail.py` adds 19 mutations (53 in all): root user, pip left in, the model unchecked in
+  the build, a writable root, the API with the write key, a network for the embedder, a backend with a route out,
+  the digest unchecked or a changed file reused, seeding over a real index, the key compared ignoring case or
+  forwarded, no rate limit, every route forwarded, short or equal keys, a root user accepted by the check, the scan
+  gate ignoring fixes, Trivy installed unchecked.

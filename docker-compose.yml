@@ -1,14 +1,29 @@
-# The local lab (D6). M1: Qdrant only; the search API joins in M3, the gateway stand-in in M5, floci-az in M6.
-# Image = versions.env QDRANT_IMAGE@QDRANT_DIGEST (scripts/pin-qdrant.sh writes all three files; a unit test compares).
+# The local lab (D6, D33). M1: Qdrant; M5: the search API and the gateway stand-in in hardened containers, and the
+# ingest job as two one-shot services (profile `ingest`); floci-az joins in M6.
+# Images: Qdrant = versions.env QDRANT_IMAGE@QDRANT_DIGEST (scripts/pin_images.py; a unit test compares); the API
+# image is built by scripts/build_image.py (never pulled); the gateway is built from gateway/ by `docker compose`.
+#
+# Networks (D38): `edge` holds the gateway only, published on 127.0.0.1:8080; `backend` is internal (no route out)
+# and joins the gateway, the API, Qdrant and the indexer; `lab` publishes Qdrant on 127.0.0.1 for the laptop's
+# scripts and tests. The API has no published port: requests reach it through the gateway.
 name: catalog-lab
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m"]
+
 services:
   qdrant:
     image: qdrant/qdrant:v1.20.3-unprivileged@sha256:0a1e0b01002a7d5d4f5f4d8a6e04ab2df7ae42f796ff1483e2dfc4b8c2aa0dc3
     container_name: catalog-qdrant
     restart: unless-stopped
     environment:
-      # Every API call needs the key; /healthz, /livez and /readyz stay open for probes. From .env (gitignored).
+      # Every API call needs a key; /healthz, /livez and /readyz stay open for probes. From .env (gitignored).
+      # The read-write key: the indexer and the laptop's scripts. The read-only key: the search API (D36).
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env (see .env.example)}
+      QDRANT__SERVICE__READ_ONLY_API_KEY: ${QDRANT_READ_ONLY_API_KEY:?set QDRANT_READ_ONLY_API_KEY in .env (see .env.example)}
       QDRANT__TELEMETRY_DISABLED: "true"
       QDRANT__LOG_LEVEL: INFO
     volumes:
@@ -16,7 +31,84 @@ services:
     ports:
       - "127.0.0.1:6333:6333" # REST
       - "127.0.0.1:6334:6334" # gRPC
+    networks: [lab, backend]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     mem_limit: 2g
+
+  api:
+    image: ${API_IMAGE:-catalog-api:local}
+    pull_policy: never
+    container_name: catalog-api
+    restart: unless-stopped
+    <<: *hardened
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_READ_ONLY_API_KEY:?set QDRANT_READ_ONLY_API_KEY in .env (see .env.example)}
+    networks: [backend]
+    mem_limit: 3g
+    pids_limit: 256
+    depends_on: [qdrant]
+
+  gateway:
+    build: ./gateway
+    image: catalog-gateway:local
+    container_name: catalog-gateway
+    restart: unless-stopped
+    <<: *hardened
+    environment:
+      GATEWAY_KEY_PRIMARY: ${GATEWAY_KEY_PRIMARY:?set GATEWAY_KEY_PRIMARY in .env (see .env.example)}
+      GATEWAY_KEY_SECONDARY: ${GATEWAY_KEY_SECONDARY:?set GATEWAY_KEY_SECONDARY in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [edge, backend]
+    mem_limit: 128m
+    pids_limit: 64
+    depends_on: [api]
+
+  # The ingest job, step 1 (D35): pictures (read-only) -> vectors -> data/embeddings/<model>.npz + .sha256 in the
+  # `embeddings` volume. No network at all: the model is in the image, the pictures are mounted.
+  ingest-embed:
+    image: ${API_IMAGE:-catalog-api:local}
+    pull_policy: never
+    profiles: [ingest]
+    <<: *hardened
+    command: ["python", "scripts/embed_catalog.py"]
+    network_mode: none
+    volumes:
+      - ./data/abo/images/small:/app/data/abo/images/small:ro
+      - embeddings:/app/data/embeddings
+    mem_limit: 4g
+    pids_limit: 256
+    healthcheck:
+      disable: true
+
+  # The ingest job, step 2 (D35): the file (checked against its sha256) -> Qdrant, with the read-write key; verify,
+  # then the alias. Reaches Qdrant over `backend` only; never sees the pictures or loads the model.
+  ingest-index:
+    image: ${API_IMAGE:-catalog-api:local}
+    pull_policy: never
+    profiles: [ingest]
+    <<: *hardened
+    command: ["python", "scripts/index_catalog.py"]
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env (see .env.example)}
+    networks: [backend]
+    volumes:
+      - embeddings:/app/data/embeddings:ro
+    mem_limit: 2g
+    pids_limit: 256
+    healthcheck:
+      disable: true
+    depends_on: [qdrant]
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+  lab: {}
 
 volumes:
   qdrant-storage:
+  embeddings:
