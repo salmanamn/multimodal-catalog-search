@@ -30,11 +30,13 @@ variable "operator_ip_ranges" {
   type        = list(string)
   description = "Your public addresses (CIDR): the only ones the registry, vault and storage public endpoints allow."
 
+  # IPv4 only (the three firewalls take no IPv6), /24 to /30 or one address as /32: a storage firewall refuses /31
+  # and takes a single address only without its /32, which the storage module strips (D41)
   validation {
     condition = length(var.operator_ip_ranges) > 0 && length(var.operator_ip_ranges) <= 4 && alltrue([
-      for range in var.operator_ip_ranges : can(cidrhost(range, 0)) && tonumber(split("/", range)[1]) >= 24
+      for range in var.operator_ip_ranges : can(regex("^([0-9]{1,3}\\.){3}[0-9]{1,3}/(2[4-9]|30|32)$", range)) && can(cidrhost(range, 0))
     ])
-    error_message = "One to four IPv4 ranges, each /24 or narrower."
+    error_message = "One to four IPv4 ranges: /24 to /30, or a single address as /32 (a storage firewall refuses /31)."
   }
 }
 

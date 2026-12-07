@@ -152,6 +152,18 @@ def test_diagnostics_go_to_the_platform_workspace_by_name():
     assert "azurerm_log_analytics_workspace" not in azure  # a data source would list its shared keys
 
 
+def test_operator_ranges_are_ipv4_and_never_a_slash_31():
+    """The registry, vault and storage firewalls take IPv4 only; storage refuses /31 (D41, PR #6's review)."""
+    condition = tfconfig.load("modules/stack")["variable"]["operator_ip_ranges"]["validation"][0]["condition"]
+    pattern = re.search(r'regex\("(.+?)", range\)', condition)[1].replace("\\\\", "\\")
+    for good in ("203.0.113.10/32", "203.0.113.0/24", "203.0.113.8/29", "203.0.113.8/30"):
+        assert re.fullmatch(pattern, good), good
+    for bad in ("203.0.113.10/31", "203.0.113.0/23", "2001:db8::/64", "2001:db8::1/128", "203.0.113.10"):
+        assert not re.fullmatch(pattern, bad), bad
+    storage = (ROOT / "infra" / "modules" / "storage" / "main.tf").read_text()
+    assert 'trimsuffix(range, "/32")' in storage
+
+
 def test_the_azure_env_has_no_backend_and_no_state():
     """D1: validated and scanned, never planned or applied."""
     providers = (ROOT / "infra" / "envs" / "azure" / "providers.tf").read_text()

@@ -156,5 +156,5 @@ def test_m6_iac_evidence():
     assert "\nOK   the stand-in plan has the same 61 addresses\n" in gate
     assert " 0 failures" in gate and denied in gate and "FAIL" not in gate
     total = len(tests_must_fail.MUTATIONS)
-    assert total == 68
+    assert total == 69
     assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m6-mutations.txt").read_text()

@@ -313,6 +313,12 @@ MUTATIONS = [
         "\tfalse\n",
     ),
     Mutation(
+        "tf-operator-range-slash-31",
+        "infra/modules/stack/variables.tf",
+        "/(2[4-9]|30|32)$",
+        "/(2[4-9]|3[0-2])$",
+    ),
+    Mutation(
         "iac-must-fail-accepts-survivors",
         "scripts/iac_must_fail.py",
         "hit = next((m for m in messages if mutation.expect in m), None)",

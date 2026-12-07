@@ -66,6 +66,7 @@ OK   apim-body-limit-loosened: killed by tests/unit/test_apim_parity.py::test_th
 OK   apim-error-message-drift: killed by tests/unit/test_apim_parity.py::test_every_gateway_error_has_the_stand_ins_message
 OK   policy-public-environment-allowed: killed by tests/unit/test_iac_policy.py::test_every_mutation_is_denied[environment-public]
 OK   policy-vault-wide-secret-role: killed by tests/unit/test_iac_policy.py::test_every_mutation_is_denied[api-reads-the-whole-vault]
+OK   tf-operator-range-slash-31: killed by tests/unit/test_infra.py::test_operator_ranges_are_ipv4_and_never_a_slash_31
 OK   iac-must-fail-accepts-survivors: killed by tests/unit/test_iac_policy.py::test_a_rule_that_lets_a_mutation_through_is_reported
-took 518 s
-MUTATIONS KILLED: 68/68
+took 530 s
+MUTATIONS KILLED: 69/69

@@ -448,7 +448,8 @@
   endpoints, untagged manifests kept 7 days, a private endpoint, and a public endpoint that denies everything but the
   operator's addresses — from which the laptop pushes `catalog-api` (`docker push`, AcrPush) and copies Qdrant with
   `az acr import` by digest (the same digest as `versions.env`, which the envs read). The vault (D43) and the
-  embeddings account (D44) follow the same pattern.
+  embeddings account (D44) follow the same pattern. Operator ranges: IPv4 only, /24 to /30 or one address as /32
+  (a storage firewall refuses /31 and takes a single address without its /32); found by PR #6's review.
 - Every container in every app and job uses `<registry>.azurecr.io/<repository>@sha256:<digest>`, the registry its
   identity pulls from; a tag, another registry or the all-zero placeholder is refused by the gate. Docker Content
   Trust and quarantine are skipped in Checkov with this reason: only the operator pushes, by digest, images built and
@@ -550,8 +551,9 @@
   rule and its mutation are tested in the `unit` job without Terraform; CI runs them with Conftest on the stand-in
   (static) and on the real plan (gate). regopy doesn't escape quotes in its output and lacks `net.cidr_*`: the
   policies avoid both.
-- Required checks: seven (`iac-static`, `iac-plan` added). `tests_must_fail.py` adds 15 mutations (68): the fetcher
+- Required checks: seven (`iac-static`, `iac-plan` added). `tests_must_fail.py` adds 16 mutations (69): the fetcher
   (any endpoint, any storage, a mismatched file kept, size unchecked declared or streamed), the stack's contract
-  with the image (no port in `QDRANT_URL`, the API with the write key, a startup probe too short), APIM's policy
+  with the image (no port in `QDRANT_URL`, the API with the write key, a startup probe too short, a /31 operator
+  range), APIM's policy
   (rate, key forwarded, body limit, a message changed), two weakened Rego rules, and `iac_must_fail` counting a
   survivor as denied. Version 0.6.0; dev dependencies python-hcl2 and regopy for these tests.
