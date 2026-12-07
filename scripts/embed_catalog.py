@@ -77,8 +77,11 @@ def embed(
 
 def reusable(path: Path) -> bool:
     """A file from before M5 has no digest beside it: seal it as it is. One whose digest differs was changed after
-    it was written: embed again (D35)."""
-    recorded = vectors.sealed_digest(path)
+    it was written, or whose digest file is malformed: embed again (D35)."""
+    try:
+        recorded = vectors.sealed_digest(path)
+    except ValueError:  # not "<sha256>  <name>": rebuild rather than stop
+        return False
     if recorded is None:
         vectors.seal(path)
         return True

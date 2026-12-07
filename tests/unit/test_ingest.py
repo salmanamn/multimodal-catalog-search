@@ -69,6 +69,13 @@ def test_embed_does_not_reuse_a_file_that_changed(tmp_path):
     assert embed_catalog.reusable(path) is False
 
 
+def test_embed_does_not_reuse_a_file_with_a_malformed_digest(tmp_path):
+    path = tmp_path / "m.npz"
+    vectors.save(embeddings(), path)
+    vectors.digest_path(path).write_text("not a digest\n")
+    assert embed_catalog.reusable(path) is False
+
+
 def test_the_indexer_stops_before_qdrant_on_a_bad_digest(tmp_path, monkeypatch, capsys):
     pinned = manifest.load("siglip2-b16-256")
     monkeypatch.setattr(vectors, "FOLDER", tmp_path)
