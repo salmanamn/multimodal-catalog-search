@@ -1,6 +1,6 @@
 # Cost estimate (D49): list prices for the M6 stack, never deployed (D1)
 
-Prices: Azure Retail Prices API, USD, retrieved 2026-12-07 (15 meters, `cost/prices.json`). Usage: `cost/model.json`.
+Prices: Azure Retail Prices API, USD, retrieved 2026-12-08 (15 meters, `cost/prices.json`). Usage: `cost/model.json`.
 No free grants subtracted; reservations and savings plans not applied.
 
 ## evening: One lab evening: the stack up for 4 hours, tested, destroyed
