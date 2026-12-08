@@ -1,6 +1,6 @@
 [project]
 name = "multimodal-catalog-search"
-version = "0.6.0"
+version = "0.7.0"
 description = "Text and image search over a product catalog: CLIP-family embeddings, Qdrant, an API meant for Container Apps behind API Management"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -84,6 +84,7 @@ known-first-party = ["catalog"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S108", "S314", "S603", "S607"] # asserts; fixed test keys; /tmp paths read from config; the repo's own XML; sh
+"tests/unit/price_items.py" = ["E501"] # one Retail Prices API item per line, as the API returns them
 "scripts/decisions_index.py" = ["RUF001"] # the en dash in "D1–D9" is intended (file copied from Project 7)
 "scripts/*.py" = ["S310", "S603", "S607"] # urlopen on an http(s)-checked base URL; docker, git, trivy with fixed arguments
 "src/catalog/manifest.py" = ["S310", "S324"] # urlopen on an https-checked base; sha1 = git's blob id, not security

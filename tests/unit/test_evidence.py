@@ -35,6 +35,8 @@ REQUIRED = [
     "m6-iac-static.txt",
     "m6-iac-gate.txt",
     "m6-mutations.txt",
+    "m7-cost.md",
+    "m7-mutations.txt",
 ]
 M2_MODEL = "siglip2-b16-256"  # M2's evidence is history: it names the model of that milestone, whatever M4 chose
 
@@ -155,6 +157,19 @@ def test_m6_iac_evidence():
     assert "\nPlan: 61 to add, 0 to change, 0 to destroy.\n" in gate
     assert "\nOK   the stand-in plan has the same 61 addresses\n" in gate
     assert " 0 failures" in gate and denied in gate and "FAIL" not in gate
+    assert len(tests_must_fail.MUTATIONS) >= 69
+    assert "MUTATIONS KILLED: 69/69\n" in (EVIDENCE / "m6-mutations.txt").read_text()  # M6's 69
+
+
+def test_m7_cost_and_mutation_evidence():
+    """The estimate is exactly what the committed snapshot and model give (D49); every mutation killed (D50)."""
+    import tests_must_fail
+
+    from catalog import cost
+
+    model, prices = cost.load_model(), cost.load_prices()
+    assert set(prices["prices"]) == set(model["meters"])
+    assert (EVIDENCE / "m7-cost.md").read_text() == cost.render(model, prices)
     total = len(tests_must_fail.MUTATIONS)
-    assert total == 69
-    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m6-mutations.txt").read_text()
+    assert total == 76
+    assert f"MUTATIONS KILLED: {total}/{total}\n" in (EVIDENCE / "m7-mutations.txt").read_text()
